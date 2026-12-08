@@ -132,7 +132,7 @@ function buildOption(): echarts.EChartsOption {
       name: props.labels[ind.expression] || ind.expression,
       type: 'line',
       xAxisIndex: 1,
-      yAxisIndex: 1,
+      yAxisIndex: 1 + i,
       data: ind.values,
       showSymbol: false,
       connectNulls: false,
@@ -212,6 +212,21 @@ function buildOption(): echarts.EChartsOption {
         axisLabel: { color: '#a98a5c', fontSize: 10.5 },
         splitLine: { lineStyle: { color: 'rgba(31,42,55,0.8)' } },
       },
+      // 第 2..n 个指标各给一条隐藏轴：各按自身量纲铺满，刻度数字交给卡片
+      ...props.indicators.slice(1).map((ind, i) => ({
+        type: 'value' as const,
+        gridIndex: 1,
+        scale: true,
+        position: 'right' as const,
+        offset: 0,
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { show: false },
+        splitLine: { show: false },
+        name: '',
+        _for: ind.expression,
+        _slot: i + 1,
+      })),
     ],
     dataZoom: [
       {
@@ -307,11 +322,13 @@ watch(
       {{ indicators[0].error }}
     </div>
     <div class="legend tiny">
-      <span class="key price"></span>点位
-      <span v-for="(ind, i) in indicators" :key="ind.expression" class="key" :style="{ background: ['#e0a458', '#57a7ff', '#b98cff', '#4ec9b0'][i % 4] }"></span>
-      <span v-for="(ind, i) in indicators" :key="'l' + ind.expression">{{ labels[ind.expression] || ind.expression }}</span>
+      <span class="item"><span class="key price"></span>点位</span>
+      <span v-for="(ind, i) in indicators" :key="ind.expression" class="item">
+        <span class="key" :style="{ background: ['#e0a458', '#57a7ff', '#b98cff', '#4ec9b0'][i % 4] }"></span>
+        {{ labels[ind.expression] || ind.expression }}
+      </span>
       <span class="spacer"></span>
-      <span>虚线 = 同一窗口的 30% / 70% 分位 · 拖拽图内任意位置设定观察时点</span>
+      <span>虚线 = 同一窗口的 30% / 70% 分位 · 悬停或拖拽图内任意位置设定观察时点</span>
     </div>
   </div>
 </template>
@@ -350,17 +367,22 @@ watch(
   flex-wrap: wrap;
 }
 
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 10px;
+}
+
 .key {
   display: inline-block;
-  width: 8px;
+  width: 9px;
   height: 3px;
   border-radius: 2px;
-  margin-left: 8px;
 }
 
 .key.price {
   background: #6d7f92;
-  margin-left: 0;
 }
 
 .spacer {

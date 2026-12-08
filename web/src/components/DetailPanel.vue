@@ -248,7 +248,7 @@ const coverage = computed(() => {
     none: 'PE：无可用源',
     csindex_daily: 'PE：中证官方日频',
     danjuan_weekly_reanchored: 'PE：蛋卷周频按点位重锚（该指数无官方日频 PE）',
-    'csindex_daily+danjuan_weekly_reanchored': 'PE：中证官方日频 + 蛋卷周频补早段',
+    'csindex_daily+danjuan_weekly_reanchored': 'PE：中证官方日频（稀疏日由蛋卷周频重锚补）',
   }
   out.push(peText[m.pe_source] || `PE：${m.pe_source}`)
   out.push(m.has_pb ? 'PB：蛋卷周频按点位重锚为日频' : 'PB：无可用源（蛋卷未覆盖该指数）')
