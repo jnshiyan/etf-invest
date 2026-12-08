@@ -1,2 +1,0 @@
-[console_scripts]
-etfinvest = etfinvest.__main__:main
