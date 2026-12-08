@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: etfinvest
+Version: 0.1.0
+Summary: Index & ETF valuation analytics: free-form indicators, rolling percentiles at any point in time
+Requires-Python: >=3.11
+Requires-Dist: fastapi>=0.110
+Requires-Dist: uvicorn>=0.27
+Requires-Dist: duckdb>=1.0
+Requires-Dist: pandas>=2.1
+Requires-Dist: requests>=2.31
+Requires-Dist: xlrd>=2.0
+Requires-Dist: openpyxl>=3.1
