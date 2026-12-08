@@ -11,3 +11,4 @@ data/raw/
 .pytest_cache/
 .DS_Store
 .superpowers/
+*.egg-info/
