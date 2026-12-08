@@ -22,7 +22,20 @@ from .store.db import Database
 
 def _services():
     settings.ensure_dirs()
-    db = Database(settings.db_path)
+    try:
+        db = Database(settings.db_path)
+    except Exception as e:  # noqa: BLE001
+        msg = str(e)
+        if "正在使用" in msg or "already open" in msg.lower() or "lock" in msg.lower():
+            print(
+                "数据库被另一个进程占用（DuckDB 同一时刻只能有一个写进程）。",
+                "→ 服务开着时，请用页面上的「同步本指数」按钮，或先停掉服务再跑 CLI。",
+                f"   db: {settings.db_path}",
+                file=sys.stderr,
+                sep="\n",
+            )
+            raise SystemExit(3) from e
+        raise
     series = SeriesService(db)
     sync = SyncService(db, settings, series=series)
     return db, series, sync
