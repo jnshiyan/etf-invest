@@ -166,7 +166,7 @@ src/etfinvest/
   api/         FastAPI 路由 + 静态托管
   __main__.py  CLI
 web/           Vue3 + Vite + ECharts
-tests/         50 个单测（表达式安全边界、重锚数学、API 冒烟）
+tests/         87 个单测（表达式安全边界、重锚数学、结论层、API 冒烟）
 docs/          设计说明与数据源实测记录
 ```
 
@@ -182,3 +182,16 @@ python -m pytest -q
 
 环境变量：`ETFINVEST_DB`（db 路径）、`ETFINVEST_DATA`、`ETFINVEST_PORT`、`ETFINVEST_HOST`、`ETFINVEST_STATIC`、`ETFINVEST_HTTP_TIMEOUT`。
 外网抓取走系统代理（`HTTPS_PROXY`），接口被代理拦的源会自动降级并写进采集日志。
+
+## 容器部署（测试环境）
+
+镜像里没有 Node：前端产物 `web/dist` 随仓库提交，改了前端要本地 `npm run build` 再构建镜像。
+
+```bash
+docker compose up -d --build               # http://<host>:8848
+docker compose run --rm seed               # 首次灌数据，约 2~4 分钟，容器需要能出网
+docker compose logs -f web
+```
+
+DuckDB 落在命名卷 `etf-data` 上，端口用 `ETFINVEST_PUBLISH` 改（默认 8848）。
+备份就是备份那个卷：`docker run --rm -v etf-data:/data -v $PWD:/out alpine tar czf /out/etf-data.tgz -C /data .`

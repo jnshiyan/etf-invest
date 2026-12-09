@@ -1,0 +1,26 @@
+# 测试环境：单容器，DuckDB 落在命名卷上（备份=备份这个卷）
+#   docker compose up -d --build
+#   docker compose run --rm seed          # 首次灌数据（约 2~4 分钟，需要出网）
+#   docker compose logs -f web
+services:
+  web:
+    build: .
+    image: etf-invest:${ETFINVEST_TAG:-test}
+    container_name: etf-invest-test
+    restart: unless-stopped
+    ports:
+      - "${ETFINVEST_PUBLISH:-8848}:8848"
+    volumes:
+      - etf-data:/data
+
+  # 一次性任务：同步 44 个内置指数 + 10Y 国债收益率
+  seed:
+    image: etf-invest:${ETFINVEST_TAG:-test}
+    build: .
+    profiles: ["tools"]
+    volumes:
+      - etf-data:/data
+    command: ["python", "-m", "etfinvest", "seed"]
+
+volumes:
+  etf-data:

@@ -1,0 +1,14 @@
+data/
+.git/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+node_modules/
+web/node_modules/
+tests/
+docs/
+tools/
+.venv/
+venv/
+.superpowers/
