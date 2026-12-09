@@ -373,6 +373,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         def spa(full_path: str):  # noqa: ANN202
             if full_path.startswith("api/"):
                 raise HTTPException(404, "not found")
+            # 反斜杠 / Windows 盘符路径（如 C:\Windows\win.ini）在 POSIX 上不算绝对路径，
+            # 下面的 resolve() 比较挡不住，先显式拒绝
+            if "\\" in full_path or (
+                len(full_path) >= 2 and full_path[1] == ":" and full_path[0].isalpha()
+            ):
+                raise HTTPException(404, "not found")
             # 只允许落在静态目录内：resolve() 之后再比较，挡住 ../ 与 C:\... 这类绝对路径
             target = (root / full_path).resolve() if full_path else root
             if target != root and not target.is_relative_to(root):
