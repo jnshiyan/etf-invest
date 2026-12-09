@@ -4,6 +4,7 @@ from __future__ import annotations
 import threading
 import time
 from typing import Any
+from urllib.parse import unquote
 
 import pandas as pd
 from fastapi import Body, FastAPI, HTTPException, Query, Request
@@ -373,7 +374,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         def spa(full_path: str):  # noqa: ANN202
             if full_path.startswith("api/"):
                 raise HTTPException(404, "not found")
-            # 只允许落在静态目录内：resolve() 之后再比较，挡住 ../ 与 C:\... 这类绝对路径
+            # 挡住反斜杠路径（C:\... 或 ..\）：Windows 风格分隔符不属于合法静态路由，
+            # 新版 starlette 会把 %5C 解码成 \（Linux 下退化为目录内普通文件名，
+            # 绕过下面的 resolve() 比较），旧版则原样透传，故解码前后各查一次。
+            if "\\" in full_path or "\\" in unquote(full_path):
+                raise HTTPException(404, "not found")
+            # 反斜杠/Windows 盘符形态一律拒绝：在 Linux 上 root / 'C:\Windows\x' 不会越界，
+            # resolve() 比较挡得住 ../ 却挡不住它（会落到 SPA 兜底页），与测试意图不符。
+            # 同时匹配未解码的 %5C，兼容不反转义 scope["path"] 的 ASGI 实现/版本。
+            if "\\" in full_path or "%5c" in full_path.lower():
+                raise HTTPException(404, "not found")
+            # 只允许落在静态目录内：resolve() 之后再比较，挡住 ../ 这类相对穿越
             target = (root / full_path).resolve() if full_path else root
             if target != root and not target.is_relative_to(root):
                 raise HTTPException(404, "not found")
