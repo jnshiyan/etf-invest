@@ -1,15 +1,28 @@
 <script setup lang="ts">
 /**
- * 图表：上面价格、下面单指标。
+ * 图表：上面价格、下面单指标（可多指标叠加）。
  *
- * 可读性的几条硬规则（都是踩过的坑）：
- * - 只允许两条 Y 轴：价格一条、当前口径一条。多指标对比时次要指标各自隐藏轴，
- *   并且用不同线型区分，不再靠"位置差不多高"骗人。
- * - 分位线不再是一条低透明虚线：四档边界各一种颜色、各自进图例、右端直接标出档位，
- *   悬停也能在 tooltip 里逐条读到，图层不再需要一行小字解释。
- * - 价格轴按 1%~99% 分位裁剪，脏点（如 000827 的 18 倍跳变）不会再把正常区间压成一条线；
- *   越界的点仍然出现在 tooltip 里，并在角上标明有多少个点被裁掉。
- * - 网格只留极淡的水平线，避免和分位线抢注意力。
+ * 视觉编码 v2 —— 目标：每条线自己能说清自己是谁，不靠用户记住颜色。
+ * （设计依据 docs/design/chart-readability/README.md，skill：viz-chart-readability）
+ *
+ * - 层级靠"粗细 + 亮度"阶梯，不再靠透明度：主线 3.0px 实线（全图唯一暖色琥珀），
+ *   次要指标 2.0px 实线，价格线 1.5px 压暗，分位边界 1.3px 长虚线，中位数 1.1px 点线。
+ *   所有线 opacity=1：半透明在灰度截图/打印里会直接消失，"淡化≠层级"。
+ * - 每条线至少两个身份线索：色相之外还有线型（实/长虚/点）或粗细（Δ≥1px）。
+ *   同 grid 任意两线亮度差 ≥25，不足的走"线型+粗细双兜底"（见亮度差表）。
+ * - 避开红绿对立：红涨绿跌是业务语义，留给徽章（指标卡/tooltip）；图上层全部
+ *   中性蓝灰 + 琥珀，色盲与灰度安全。
+ * - 五档分位 = "一个标尺 + 一个游标"，不是五条同质线：20–40–60–80 之间画带区
+ *   （同色相透明度阶梯 0.05/0.10/0.05，总 ≤0.15 盖不住主线），只保留 20%/80% 两条
+ *   外档边界线（长虚线，右端 endLabel 直接印档位），40/60 并入带区；中位数保留点线。
+ *   三档口径（p30/p70）同规范：一条带区 + 两条边界线。
+ * - 图例 = 线的目录：ECharts 原生 legend，icon 用 path:// 画的缩微线型（同色同型
+ *   同粗细），点选可隐藏/恢复，hover 高亮对应线、其余降暗；主线钉死不允许关
+ *   （主线是读图锚点）。
+ * - 多指标各自量纲：次要轴刻度不再隐藏——右端 2~3 个与该线同色的刻度标签，
+ *   逐轴 offset 防物理重叠；量纲不同的线绝不硬凑同一根轴。
+ * - 数值可追源：hover 十字线 + 每条线右端常驻 endLabel，labelLayout 自动避让。
+ * - 价格轴按 1%~99% 分位裁剪、跳变点断开（红三角）、观察时点游标：既有正确行为，保持。
  */
 import * as echarts from 'echarts'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -31,44 +44,65 @@ const el = ref<HTMLDivElement | null>(null)
 let chart: echarts.ECharts | null = null
 let observer: ResizeObserver | null = null
 
-const PRICE_COLOR = '#7f97ae'
-// 主线是全图唯一的高亮对象：近白，比任何参考线都亮；原来用琥珀色，和 60% 分位线撞成一片
-const PRIMARY_COLOR = '#eef4fb'
+// ---------- 色板（每线身份，全部 opacity=1；亮度 = 0.299R+0.587G+0.114B，0–255） ----------
+// 主线琥珀 #ffc46b（lum 203.5）：全图唯一暖色，与产品 --accent #e0a458 同族；
+// 原近白 #eef4fb 绑死暗底（白底上轴文字不可读），琥珀暗/白双底都成立。
+const PRIMARY_COLOR = '#ffc46b'
 const PRIMARY_GLOW = 'rgba(255,196,107,0.30)'
-const MEDIAN_COLOR = '#8496a8'
-const PALETTE = ['#eef4fb', '#57a7ff', '#b98cff', '#4ec9b0']
+// 次要指标（多指标模式）：Okabe-Ito 派生，天蓝 lum 157.9 / 靛紫 lum 125.2，Δ=32.7≥25。
+// 旧调色板 #57a7ff/#b98cff/#4ec9b0 与价格线色相糊成一片（旧紫 vs 旧天蓝 Δ9）。
+const SECONDARY_COLORS = ['#56b4e9', '#7c6cd9']
+// 分位边界：中性蓝灰长虚线（lum 131.3）。分位是"刻度尺"不是"信号灯"，不用红绿。
+const EDGE_COLOR = '#7187a0'
+// 中位数：浅灰蓝点线（lum 162.8）。旧 #8496a8 与价格线 #7f97ae 灰度 Δ≈0.2，必糊。
+const MEDIAN_COLOR = '#97a5b6'
+// 收盘点位：压暗蓝灰（lum 88.9）。它是背景上下文不是主角，压暗后与 grid1 所有线 Δ≥36。
+const PRICE_COLOR = '#455d78'
+// 带区填充：与边界同色相的透明度阶梯（外档淡、中间"适中"带最浓），总和 ≤0.15。
+const ZONE_BAND = '#5c7899'
 
-// 五档边界只分两组：低区绿、高区红，再靠实线/虚线区分谁是谁。
-// 之前是绿/黄绿/橙/红四色，其中橙和黄绿跟琥珀色主线糊在一起——线越多越要少用颜色。
-const LOW_GREEN = '#45b184' // 低区外边界（p20）
-const LOW_GREEN_DIM = '#2b7f5c' // 低区内边界（p40）：同色压暗一档，实/虚之外再多一层区分
-const HIGH_RED = '#d2644a' // 高区外边界（p80）
-const HIGH_RED_DIM = '#9c4530' // 高区内边界（p60）
-const ZONE_EDGES5 = [
-  { key: 'p20', color: LOW_GREEN, label: '20%', dash: 'solid' },
-  { key: 'p40', color: LOW_GREEN_DIM, label: '40%', dash: 'dashed' },
-  { key: 'p60', color: HIGH_RED_DIM, label: '60%', dash: 'dashed' },
-  { key: 'p80', color: HIGH_RED, label: '80%', dash: 'solid' },
-]
-const ZONE_EDGES3 = [
-  { key: 'p30', color: LOW_GREEN, label: '30%', dash: 'solid' },
-  { key: 'p70', color: HIGH_RED, label: '70%', dash: 'solid' },
-]
-const ZONE_TINT = ['#3fa476', '#57b487', '#7e8d9c', '#cf7358', '#c2563f']
+/** 带区 / 边界 / 中位数的口径结构：五档与三档都归一成这一种形状。 */
+type ZoneSpec = {
+  outer: { key: string; label: string }[] // 只保留的两条外档边界线（长虚线 + 右端档位标注）
+  bands: { upper: string; lower: string; alpha: number }[] // 带区（stack 面积，低不透明度）
+  medianKey: string
+  thresholdsKey: string[] // 当前档位判定用的边界（低→高）
+}
 
-function edgesOf(ind?: IndicatorSeries) {
-  if (!ind) return []
-  if ((ind as any).p20) return ZONE_EDGES5
-  if ((ind as any).p30) return ZONE_EDGES3
-  return []
+const ZONES5: ZoneSpec = {
+  outer: [
+    { key: 'p20', label: '20%' },
+    { key: 'p80', label: '80%' },
+  ],
+  bands: [
+    { upper: 'p40', lower: 'p20', alpha: 0.05 },
+    { upper: 'p60', lower: 'p40', alpha: 0.1 },
+    { upper: 'p80', lower: 'p60', alpha: 0.05 },
+  ],
+  medianKey: 'p50',
+  thresholdsKey: ['p20', 'p40', 'p60', 'p80'],
+}
+
+const ZONES3: ZoneSpec = {
+  outer: [
+    { key: 'p30', label: '30%' },
+    { key: 'p70', label: '70%' },
+  ],
+  bands: [{ upper: 'p70', lower: 'p30', alpha: 0.08 }],
+  medianKey: 'p50',
+  thresholdsKey: ['p30', 'p70'],
+}
+
+function zoneSpecOf(ind?: IndicatorSeries): ZoneSpec | null {
+  if (!ind) return null
+  if ((ind as any).p20) return ZONES5
+  if ((ind as any).p30) return ZONES3
+  return null
 }
 
 const legendEdges = computed(() => {
-  const first = props.indicators[0]
-  if (!first) return []
-  if ((first as any).p20) return ZONE_EDGES5
-  if ((first as any).p30) return ZONE_EDGES3
-  return []
+  const spec = zoneSpecOf(props.indicators[0])
+  return spec ? spec.outer : []
 })
 
 function primaryLabel(): string {
@@ -137,7 +171,7 @@ function breakJumps(values: (number | null)[]): {
   return { data, jumps }
 }
 
-/** 源序列缺失处不画分位线：否则稀疏年份的滚动分位会连成一排竖梯子。 */
+/** 源序列缺失处不画分位线/带区：否则稀疏年份的滚动分位会连成一排竖梯子。 */
 function maskEdges(edges: (number | null)[], source: (number | null)[]): (number | null)[] {
   return edges.map((v, i) => {
     const s = source[i]
@@ -155,7 +189,7 @@ function extent(values: (number | null)[]): [number, number] | undefined {
   return [lo - pad, hi + pad]
 }
 
-/** 最后一个有效值：用来给 Y 轴刻度按档位着色、给「今日阈值」定档。 */
+/** 最后一个有效值：给主线端点算"当前档位"、给 tooltip 徽章定档。 */
 function lastValid(values: (number | null)[]): number | null {
   for (let i = values.length - 1; i >= 0; i -= 1) {
     const v = values[i]
@@ -164,18 +198,17 @@ function lastValid(values: (number | null)[]): number | null {
   return null
 }
 
-/** 站在最后一天看四档边界，据此把 Y 轴刻度染成五档色。 */
-function zoneThresholds(ind?: IndicatorSeries): number[] {
-  const edges = edgesOf(ind)
+/** 站在最后一天看档位边界，据此判定当前值落在哪一档。 */
+function zoneThresholds(spec: ZoneSpec, ind: IndicatorSeries): number[] {
   const out: number[] = []
-  for (const e of edges) {
-    const v = lastValid((ind as any)[e.key] as (number | null)[])
+  for (const key of spec.thresholdsKey) {
+    const v = lastValid((ind as any)[key] as (number | null)[])
     if (v !== null) out.push(v)
   }
   return out.sort((a, b) => a - b)
 }
 
-/** 当前值落在五档中的哪一档（阈值取当前窗口最后一天的 p20/p40/p60/p80）。 */
+/** 当前值落在五档中的哪一档（阈值取当前窗口最后一天的档位边界）。 */
 function zoneLabel(value: number, thresholds: number[]): string {
   if (thresholds.length < 4) return ''
   const [p20, p40, p60, p80] = thresholds
@@ -188,25 +221,19 @@ function zoneLabel(value: number, thresholds: number[]): string {
 
 function zoneColorFor(value: number, thresholds: number[]): string {
   if (!thresholds.length) return '#8b9dae'
+  const tint = ['#3fa476', '#57b487', '#7e8d9c', '#cf7358', '#c2563f']
   let idx = 0
   while (idx < thresholds.length && value > thresholds[idx]) idx += 1
-  return ZONE_TINT[Math.min(idx, ZONE_TINT.length - 1)]
+  return tint[Math.min(idx, tint.length - 1)]
 }
 
-/** 图例/tooltip 里的线型要和图上一致，否则同色两线还是分不清 */
-/** 图例色块：虚线用渐变画（border-style: dashed 在 22px 上几乎看不出空隙） */
-function swatchStyle(e: { color: string; dash: string }) {
-  if (e.dash === 'dashed') {
-    return { background: `repeating-linear-gradient(90deg, ${e.color} 0 5px, transparent 5px 9px)` }
-  }
-  return { borderTopColor: e.color }
-}
-
-function dashOf(name: string): string {
-  if (name === '中位数') return 'dotted'
-  if (name === '20% 分位' || name === '80% 分位' || name === '30% 分位' || name === '70% 分位') return 'solid'
-  if (name === '40% 分位' || name === '60% 分位') return 'dashed'
-  return 'solid'
+/** 图例 icon：path:// 画的"线的缩微版"，同色同型同粗细（viewBox 100×100 映射到 26×14）。 */
+const ICON = {
+  thickSolid: 'path://M0 40 h100 v20 h-100 z', // 主线 ≈3px 实线
+  midSolid: 'path://M0 43 h100 v14 h-100 z', // 次要 ≈2px 实线
+  thinSolid: 'path://M0 45 h100 v10 h-100 z', // 价格 ≈1.5px 实线
+  longDash: 'path://M0 40 h34 v13 h-32 z M44 40 h34 v13 h-32 z M88 40 h12 v13 h-12 z', // 1.3px 长虚线
+  dotted: 'path://M0 45 h8 v10 h-8 z M22 45 h8 v10 h-8 z M44 45 h8 v10 h-8 z M66 45 h8 v10 h-8 z M88 45 h12 v10 h-12 z', // 点线
 }
 
 function cursorMark() {
@@ -221,14 +248,23 @@ function cursorMark() {
   }
 }
 
+/** tooltip 行首小色条要与图上线型一致，否则同色两线还是分不清 */
+function dashOf(name: string): string {
+  if (name === '中位数') return 'dotted'
+  if (name.includes('分位')) return 'dashed'
+  return 'solid'
+}
+
 function buildOption(): echarts.EChartsOption {
   const indSeriesCount = props.indicators.length
   const first = props.indicators[0]
-  const edges = edgesOf(first)
-  const thresholds = zoneThresholds(first)
+  const spec = zoneSpecOf(first)
+  const thresholds = spec && first ? zoneThresholds(spec, first) : []
   const pw = priceWindow(props.price)
   const priceSeries = breakJumps(props.price)
 
+  // 行序约定 = 图例顺序（tooltip 行序固定，禁止按数值跳动漂移）：
+  // [收盘点位, 主线, 次要×n, 外档边界×2, 中位数, 带区×n(不入图例、tooltip 过滤)]
   const series: any[] = [
     {
       name: '收盘点位',
@@ -239,7 +275,10 @@ function buildOption(): echarts.EChartsOption {
       showSymbol: false,
       connectNulls: false,
       z: 3,
-      lineStyle: { width: 1.5, color: PRICE_COLOR, opacity: 0.9 },
+      lineStyle: { width: 1.5, color: PRICE_COLOR },
+      itemStyle: { color: PRICE_COLOR },
+      emphasis: { focus: 'series', lineStyle: { width: 2.3 } },
+      blur: { lineStyle: { opacity: 0.2 }, areaStyle: { opacity: 0.03 } },
       markPoint: {
         symbol: 'triangle',
         symbolSize: 7,
@@ -256,8 +295,8 @@ function buildOption(): echarts.EChartsOption {
           x2: 0,
           y2: 1,
           colorStops: [
-            { offset: 0, color: 'rgba(147,168,189,0.16)' },
-            { offset: 1, color: 'rgba(147,168,189,0)' },
+            { offset: 0, color: 'rgba(110,135,160,0.16)' },
+            { offset: 1, color: 'rgba(110,135,160,0)' },
           ],
         },
       },
@@ -265,68 +304,57 @@ function buildOption(): echarts.EChartsOption {
     },
   ]
 
-  if (indSeriesCount) {
-    // 分位边界：四种颜色 + 右端直接标档位（这就是「五档标尺」，不需要额外图例说明）
-    for (const e of edges) {
-      const raw = (first as any)[e.key] as (number | null)[]
-      if (!raw) continue
-      const data = maskEdges(raw, first.values)
-      series.push({
-        name: `${e.label} 分位`,
-        type: 'line',
-        xAxisIndex: 1,
-        yAxisIndex: 1,
-        data,
-        showSymbol: false,
-        connectNulls: false,
-        z: 2,
-        lineStyle: {
-          width: e.dash === 'dashed' ? 1.2 : 1.3,
-          color: e.color,
-          type: e.dash === 'dashed' ? [6, 3] : 'solid',
-          opacity: e.dash === 'dashed' ? 0.78 : 0.88,
-        },
-        itemStyle: { color: e.color },
-        emphasis: { disabled: true },
-      })
-    }
-    if ((first as any).p50) {
-      series.push({
-        name: '中位数',
-        type: 'line',
-        xAxisIndex: 1,
-        yAxisIndex: 1,
-        data: maskEdges((first as any).p50, first.values),
-        showSymbol: false,
-        connectNulls: false,
-        z: 2,
-        lineStyle: { width: 1.1, color: MEDIAN_COLOR, type: [1, 2], opacity: 0.7 },
-        itemStyle: { color: MEDIAN_COLOR },
-        emphasis: { disabled: true },
-      })
-    }
-  }
-
   props.indicators.forEach((ind, i) => {
-    const color = PALETTE[i % PALETTE.length]
+    const color = i === 0 ? PRIMARY_COLOR : SECONDARY_COLORS[(i - 1) % SECONDARY_COLORS.length]
+    const width = i === 0 ? 3.0 : 2.0
+    const name = props.labels[ind.expression] || ind.expression
+    const last = lastValid(ind.values)
     series.push({
-      name: props.labels[ind.expression] || ind.expression,
+      name,
       type: 'line',
       xAxisIndex: 1,
-      // 主指标用可见轴；次要指标各给一条隐藏轴，靠线型区分，不再靠"看起来一样高"
+      // 主指标用可见轴（琥珀刻度）；次要指标各给一条自己的轴，刻度同线色，
+      // 量纲各用各的 extent，绝不硬凑同一根轴
       yAxisIndex: i === 0 ? 1 : i + 1,
       data: ind.values,
       showSymbol: false,
       connectNulls: false,
-      z: 6 + i,
+      z: i === 0 ? 9 : 7 + i,
       lineStyle: {
-        width: i === 0 ? 2.2 : 1.2,
+        width,
         color,
-        type: i === 0 ? 'solid' : i === 1 ? 'dashed' : 'dotted',
-        opacity: i === 0 ? 1 : 0.34,
+        type: 'solid',
         shadowBlur: i === 0 ? 8 : 0,
         shadowColor: i === 0 ? PRIMARY_GLOW : 'transparent',
       },
+      itemStyle: { color },
+      emphasis: { focus: 'series', lineStyle: { width: width + 0.8 } },
+      blur: { lineStyle: { opacity: 0.2 }, areaStyle: { opacity: 0.03 } },
+      // 右端常驻数值标签：主线 = 值+当前档位，次要 = 名字。labelLayout 防打架。
+      endLabel:
+        i === 0
+          ? {
+              show: true,
+              formatter: (p: any) => {
+                const v = Number(p.value)
+                if (!Number.isFinite(v)) return ''
+                const zone = zoneLabel(v, thresholds)
+                return zone ? `${fmt(v, 2)} · ${zone}` : fmt(v, 2)
+              },
+              color: PRIMARY_COLOR,
+              fontSize: 11,
+              fontWeight: 600,
+              fontFamily: 'ui-monospace, monospace',
+              precision: 8,
+            }
+          : {
+              show: true,
+              formatter: () => name,
+              color,
+              fontSize: 10,
+              precision: 8,
+            },
+      labelLayout: { moveOverlap: 'shiftY', hideOverlap: false },
       areaStyle:
         i === 0
           ? {
@@ -337,18 +365,121 @@ function buildOption(): echarts.EChartsOption {
                 x2: 0,
                 y2: 1,
                 colorStops: [
-                  { offset: 0, color: 'rgba(232,240,250,0.13)' },
-                  { offset: 1, color: 'rgba(232,240,250,0)' },
+                  { offset: 0, color: 'rgba(255,196,107,0.10)' },
+                  { offset: 1, color: 'rgba(255,196,107,0)' },
                 ],
               },
             }
           : undefined,
-      itemStyle: { color },
-      emphasis: { disabled: true },
       markLine: i === 0 ? cursorMark() : undefined,
     })
   })
 
+  if (indSeriesCount && spec) {
+    // 带区：20–40–60–80 之间的"水位标尺"。stack 面积差值逐点计算，
+    // p≤20 / p>80 两个外区不填充——"越出标尺"本身就是要一眼看出的信号。
+    // silent + 不进图例 + tooltip 过滤：它是背景标尺，不是一条可点的线。
+    const base = (first as any)[spec.bands[0].lower] as (number | null)[] | undefined
+    if (base) {
+      series.push({
+        name: '__zone_base',
+        type: 'line',
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+        stack: 'zone',
+        data: maskEdges(base, first.values),
+        showSymbol: false,
+        connectNulls: false,
+        z: 1,
+        tooltip: { show: false },
+        lineStyle: { opacity: 0 },
+        areaStyle: { opacity: 0 },
+        silent: true,
+        emphasis: { disabled: true },
+      })
+      spec.bands.forEach((band, bi) => {
+        const up = (first as any)[band.upper] as (number | null)[]
+        const low = (first as any)[band.lower] as (number | null)[]
+        if (!up || !low) return
+        const diff = up.map((v, i) => {
+          const l = low[i]
+          if (v === null || v === undefined || l === null || l === undefined) return null
+          return Number(v) - Number(l)
+        })
+        series.push({
+          name: `__zone_band_${bi}`,
+          type: 'line',
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          stack: 'zone',
+          data: maskEdges(diff, first.values),
+          showSymbol: false,
+          connectNulls: false,
+          z: 1,
+          tooltip: { show: false },
+          lineStyle: { opacity: 0 },
+          areaStyle: { color: ZONE_BAND, opacity: band.alpha },
+          silent: true,
+          emphasis: { disabled: true },
+        })
+      })
+    }
+    // 外档边界：只留 2 条（长虚线 1.3px），右端 endLabel 直接印档位；
+    // 内档（40/60）已并入带区，不再画线（requirement D3：砍线授权）。
+    for (const e of spec.outer) {
+      const raw = (first as any)[e.key] as (number | null)[] | undefined
+      if (!raw) continue
+      series.push({
+        name: `${e.label} 分位`,
+        type: 'line',
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+        data: maskEdges(raw, first.values),
+        showSymbol: false,
+        connectNulls: false,
+        z: 2,
+        lineStyle: { width: 1.3, color: EDGE_COLOR, type: [7, 5] },
+        itemStyle: { color: EDGE_COLOR },
+        endLabel: {
+          show: true,
+          formatter: () => e.label,
+          color: EDGE_COLOR,
+          fontSize: 10,
+          precision: 8,
+        },
+        labelLayout: { moveOverlap: 'shiftY', hideOverlap: false },
+        emphasis: { focus: 'series', lineStyle: { width: 2.1 } },
+        blur: { lineStyle: { opacity: 0.2 } },
+      })
+    }
+    const median = (first as any)[spec.medianKey] as (number | null)[] | undefined
+    if (median) {
+      series.push({
+        name: '中位数',
+        type: 'line',
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+        data: maskEdges(median, first.values),
+        showSymbol: false,
+        connectNulls: false,
+        z: 2,
+        lineStyle: { width: 1.1, color: MEDIAN_COLOR, type: [1, 4] },
+        itemStyle: { color: MEDIAN_COLOR },
+        endLabel: {
+          show: true,
+          formatter: () => '50%',
+          color: MEDIAN_COLOR,
+          fontSize: 10,
+          precision: 8,
+        },
+        labelLayout: { moveOverlap: 'shiftY', hideOverlap: false },
+        emphasis: { focus: 'series', lineStyle: { width: 1.9 } },
+        blur: { lineStyle: { opacity: 0.2 } },
+      })
+    }
+  }
+
+  const secCount = Math.max(0, indSeriesCount - 1)
   const axisShared: any = {
     type: 'category',
     data: props.dates,
@@ -371,8 +502,8 @@ function buildOption(): echarts.EChartsOption {
   const clippedNote = notes.length
     ? {
         type: 'text',
-        right: 64,
-        top: 14,
+        right: 66 + 30 * secCount,
+        top: 30,
         silent: true,
         style: {
           text: notes.join(' · '),
@@ -387,21 +518,46 @@ function buildOption(): echarts.EChartsOption {
     animation: false,
     backgroundColor: 'transparent',
     axisPointer: { link: [{ xAxisIndex: 'all' }] },
+    legend: indSeriesCount
+      ? {
+          data: legendData(),
+          type: 'scroll',
+          top: 4,
+          left: 8,
+          itemWidth: 26,
+          itemHeight: 14,
+          itemGap: 12,
+          textStyle: { color: '#9fb0c0', fontSize: 11 },
+          inactiveColor: '#3a4757',
+        }
+      : undefined,
     grid: [
-      { left: 30, right: 62, top: 12, height: 118 },
-      { left: 30, right: 62, top: 156, height: 214 },
+      { left: 30, right: 62, top: indSeriesCount ? 34 : 14, height: indSeriesCount ? 106 : 118 },
+      {
+        left: 30,
+        right: 72 + 30 * secCount, // 右侧留白 = 主轴 + 每条次要轴的刻度宽度
+        top: 160,
+        height: 212,
+      },
     ],
     graphic: clippedNote ? [clippedNote] : [],
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: 'line', lineStyle: { color: '#54677c', type: 'solid' } },
+      axisPointer: {
+        type: 'cross',
+        lineStyle: { color: '#54677c', type: 'solid' },
+        crossStyle: { color: '#54677c', type: 'solid' },
+        label: { show: false },
+      },
       backgroundColor: 'rgba(15,21,29,0.97)',
       borderColor: '#2a3849',
       borderWidth: 1,
       padding: [8, 10],
       textStyle: { color: '#e9eff6', fontSize: 12 },
       formatter: (params: any) => {
-        const list = Array.isArray(params) ? params : [params]
+        const list = (Array.isArray(params) ? params : [params]).filter(
+          (p: any) => !String(p.seriesName).startsWith('__zone'),
+        )
         if (!list.length) return ''
         const head = `<div style="color:#8494a5;margin-bottom:6px;font-family:ui-monospace,monospace">${list[0].axisValue}</div>`
         const rows = list.map((p: any) => {
@@ -414,6 +570,7 @@ function buildOption(): echarts.EChartsOption {
           const isPrimary = p.seriesName === primaryLabel()
           let tag = ''
           if (isPrimary && !isEdge && v !== null && v !== undefined && !Number.isNaN(Number(v))) {
+            // 红涨绿跌的语义色只出现在徽章里（D1 裁定），线条层不用
             const zone = zoneColorFor(Number(v), thresholds)
             tag = `<span style="margin-left:6px;padding:0 4px;border-radius:3px;font-size:10.5px;color:${zone};border:1px solid ${zone}55">${zoneLabel(Number(v), thresholds)}</span>`
           }
@@ -438,9 +595,10 @@ function buildOption(): echarts.EChartsOption {
         position: 'right',
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: '#7d8b99', fontSize: 10.5 },
+        axisLabel: { color: '#6b7f95', fontSize: 10.5 },
         splitLine: { show: false },
         splitNumber: 3,
+        axisPointer: { show: false },
       },
       {
         type: 'value',
@@ -449,22 +607,40 @@ function buildOption(): echarts.EChartsOption {
         position: 'right',
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { fontSize: 10.5, color: '#9fb0c0', margin: 8 },
+        // 主估值轴刻度染琥珀弱化色：轴标签与线同色，比任何图例都直观
+        axisLabel: {
+          fontSize: indSeriesCount ? 10 : 10.5,
+          color: '#d9a95f',
+          margin: 8,
+          formatter: (v: number) => fmt(v, 1),
+        },
         splitLine: { lineStyle: { color: 'rgba(36,48,64,0.55)' } },
         splitNumber: 4,
+        axisPointer: { show: true, label: { show: false } },
       },
-      // 次要指标：各按自身量纲铺满，刻度数字隐藏（线型已区分），避免右侧堆三条轴
+      // 次要指标：各按自身量纲铺满，但刻度数字不再隐藏——
+      // 2~3 个与该线同色的右端刻度（skill 规范：轴标签颜色 = 线颜色），
+      // 逐轴 offset 防物理重叠；量纲不同的线绝不硬凑同一根轴。
       ...props.indicators.slice(1).map((ind, i) => ({
         type: 'value' as const,
         gridIndex: 1,
         scale: true,
         position: 'right' as const,
+        offset: 30 * (i + 1),
         min: extent(ind.values)?.[0],
         max: extent(ind.values)?.[1],
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { show: false },
+        axisLabel: {
+          show: true,
+          color: SECONDARY_COLORS[i % SECONDARY_COLORS.length],
+          fontSize: 10,
+          margin: 4,
+          formatter: (v: number) => fmt(v, 1),
+        },
         splitLine: { show: false },
+        splitNumber: 2,
+        axisPointer: { show: false },
         name: '',
         _for: ind.expression,
         _slot: i + 1,
@@ -497,11 +673,40 @@ function buildOption(): echarts.EChartsOption {
     ],
     series: indSeriesCount ? series : series.slice(0, 1),
   }
+
+  function legendData(): any[] {
+    const items: any[] = [
+      { name: '收盘点位', icon: ICON.thinSolid },
+    ]
+    props.indicators.forEach((ind, i) => {
+      const name = props.labels[ind.expression] || ind.expression
+      items.push({ name, icon: i === 0 ? ICON.thickSolid : ICON.midSolid })
+    })
+    const spec = zoneSpecOf(props.indicators[0])
+    if (spec) {
+      for (const e of spec.outer) items.push({ name: `${e.label} 分位`, icon: ICON.longDash })
+      if ((props.indicators[0] as any)[spec.medianKey]) {
+        items.push({ name: '中位数', icon: ICON.dotted })
+      }
+    }
+    return items
+  }
 }
 
 function apply() {
   if (!chart) return
-  chart.setOption(buildOption(), true)
+  const opt: any = buildOption()
+  // 数据/props 变化会整份重建 option（notMerge）；
+  // 把用户已经点掉的图例状态带回去，否则每次刷新选择都会被重置。
+  if (opt.legend) {
+    const prev = (chart.getOption() as any)?.legend?.[0]?.selected
+    if (prev && Object.keys(prev).length) {
+      const sel: Record<string, boolean> = {}
+      for (const item of opt.legend.data) sel[item.name] = prev[item.name] !== false
+      opt.legend.selected = sel
+    }
+  }
+  chart.setOption(opt, true)
 }
 
 function attach() {
@@ -521,7 +726,16 @@ function attach() {
     const date = Number.isFinite(idx) ? props.dates[idx] : null
     if (date) emit('cursor', date)
   })
-  // 调试用：控制台里可以直接摸 chart 实例
+  // 主线是读图锚点，不允许通过图例关掉：点掉立即弹回
+  chart.on('legendselectchanged', (params: any) => {
+    const name = primaryLabel()
+    if (params?.name === name && params.selected?.[name] === false) {
+      chart?.dispatchAction({ type: 'legendSelect', name })
+    }
+  })
+  // 调试用：控制台/测试脚本里可以直接摸 chart 实例（挂在各自容器上，多实例互不覆盖；
+  // window.__etfChart 保留为最后一个挂载的实例，向后兼容）
+  ;(el.value as any).__chart = chart
   ;(window as any).__etfChart = chart
 }
 
@@ -555,25 +769,10 @@ watch(
       {{ indicators[0].error }}
     </div>
     <div class="legend">
-      <span class="item">
-        <span class="bar solid" :style="{ background: '#93a8bd' }"></span>收盘点位
+      <span v-if="indicators.length > 1" class="hint">
+        右端彩色刻度 = 各线自己的量纲 · 点击图例可隐藏对应线，悬停高亮
       </span>
-      <span v-for="(ind, i) in indicators" :key="ind.expression" class="item">
-        <span
-          class="bar"
-          :class="i === 0 ? 'solid thick' : i === 1 ? 'dashed' : 'dotted'"
-          :style="i === 0 ? { background: PRIMARY_COLOR } : { borderTopColor: ['#eef4fb', '#57a7ff', '#b98cff', '#4ec9b0'][i % 4] }"
-        ></span>
-        {{ labels[ind.expression] || ind.expression }}
-      </span>
-      <span v-for="e in legendEdges" :key="e.label" class="item">
-        <span class="bar wide" :class="{ grad: e.dash === 'dashed' }" :style="swatchStyle(e)"></span>
-        {{ e.label }} 分位
-      </span>
-      <span v-if="indicators[0]?.p50" class="item">
-        <span class="bar wide dotted" :style="{ borderTopColor: MEDIAN_COLOR }"></span>中位数
-      </span>
-      <span v-if="indicators.length > 1" class="hint">次要指标各按自身量纲铺满 · 只比形状</span>
+      <span v-else class="hint">点击图例可隐藏对应线（主线除外）· 悬停高亮</span>
       <span class="spacer"></span>
       <span class="hint">悬停或拖动图内任意位置设定观察时点</span>
     </div>
@@ -587,7 +786,7 @@ watch(
 
 .chart {
   width: 100%;
-  height: 452px;
+  height: 466px;
 }
 
 .veil {
@@ -613,50 +812,6 @@ watch(
   font-size: 12px;
   padding: 6px 2px 0;
   flex-wrap: wrap;
-}
-
-.item {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-right: 6px;
-}
-
-.bar {
-  display: inline-block;
-  width: 16px;
-  height: 0;
-  border-top: 2px solid transparent;
-  border-radius: 1px;
-}
-
-.bar.solid {
-  height: 3px;
-  border-radius: 2px;
-}
-
-.bar.thick {
-  height: 4px;
-}
-
-.bar.wide {
-  width: 22px;
-  border-top-width: 2px;
-}
-
-.bar.dashed {
-  border-top-style: dashed;
-}
-
-.bar.grad {
-  height: 2px;
-  border-top: none;
-  border-radius: 1px;
-}
-
-.bar.dotted {
-  border-top-style: dotted;
-  border-top-width: 2px;
 }
 
 .spacer {
