@@ -1,7 +1,14 @@
 # 单进程 all-in-one：FastAPI + 内嵌前端 + DuckDB 文件
 # 前端构建产物 web/dist 已随仓库提交，镜像里不需要 Node。
 # 如需从源码重建前端：本地 `cd web && npm run build` 后再构建镜像。
-FROM python:3.12-slim
+#
+# 基础镜像可换：测试机（10.20.24.156）没有 Docker Hub 出口，但本地已有 python:3.13-slim；
+# PyPI 也走阿里云镜像（构建机只有 mirrors.aliyun.com 可达）。
+ARG BASE_IMAGE=python:3.13-slim
+FROM ${BASE_IMAGE}
+
+ARG PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple/
+ARG PIP_TRUSTED_HOST=mirrors.aliyun.com
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -16,7 +23,12 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY src ./src
-RUN pip install .
+RUN set -eu; \
+    if [ -n "${PIP_INDEX_URL}" ]; then \
+        pip install --index-url "${PIP_INDEX_URL}" --trusted-host "${PIP_TRUSTED_HOST}" .; \
+    else \
+        pip install .; \
+    fi
 
 COPY web/dist ./web/dist
 
