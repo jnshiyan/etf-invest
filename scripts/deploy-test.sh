@@ -31,14 +31,17 @@ say() { printf '\n==> %s\n' "$*"; }
 
 say "代码同步（$APP_DIR @ $BRANCH）"
 if [ -d "$APP_DIR/.git" ]; then
-  git -C "$APP_DIR" fetch --prune origin
-  git -C "$APP_DIR" checkout -q "$BRANCH"
-  git -C "$APP_DIR" reset -q --hard "origin/$BRANCH"
+  # 测试机 git 只有 1.8.3（不支持 git -C），统一进目录执行
+  cd "$APP_DIR"
+  git fetch --prune origin
+  git checkout -q "$BRANCH"
+  git reset -q --hard "origin/$BRANCH"
 else
   mkdir -p "$(dirname "$APP_DIR")"
   git clone -q --branch "$BRANCH" http://10.20.24.156/shizm/etf-invest.git "$APP_DIR"
+  cd "$APP_DIR"
 fi
-git -C "$APP_DIR" --no-pager log --oneline -1
+git --no-pager log --oneline -1
 
 cd "$APP_DIR"
 
