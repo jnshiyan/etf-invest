@@ -20,6 +20,20 @@ from ..service.sync import SyncService
 from ..store.db import Database
 
 
+def _parse_bands(value: Any) -> int:
+    """`bands` 兼容布尔与档数两种写法（老前端传 true，新前端传 3 / 5 / 0）。"""
+    if isinstance(value, bool):
+        return 3 if value else 0
+    s = str(value if value is not None else "3").strip().lower()
+    if s in {"", "false", "0", "none", "off"}:
+        return 0
+    if s in {"true", "3"}:
+        return 3
+    if s == "5":
+        return 5
+    return 3
+
+
 class AppState:
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -67,9 +81,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="ETF 指数投资助手", version="0.1.0")
     app.state.ctx = state
+    # 只放行本机来源：允许 "*" 会让任意网页 fetch 到本地服务（连同静态页兜底路由，
+    # 等于把整台机器的文件读取权交给任何网站）。非回环 host 另行放行自己。
+    extra_origins: list[str] = []
+    if st.host not in {"127.0.0.1", "localhost", "::1"}:
+        extra_origins = [f"http://{st.host}:{st.port}", f"https://{st.host}:{st.port}"]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$",
+        allow_origins=extra_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -139,7 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         window: str = Query("10y", description="滚动窗口，如 10y / 5y / 3y / all"),
         start: str | None = None,
         end: str | None = None,
-        bands: bool = True,
+        bands: str = Query("3", description="分位带档数：3 / 5 / 0(关闭)"),
     ) -> dict:
         s = ctx(request)
         exprs = [e for e in (x.strip() for x in expressions.split(",")) if e]
@@ -154,7 +174,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 window=window,
                 start=start,
                 end=end,
-                with_bands=bands,
+                bands=_parse_bands(bands),
+            )
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from e
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.get("/api/indices/{code}/overview")
+    def index_overview(
+        request: Request,
+        code: str,
+        metric: str = Query("pe", description="pe / pb / ps / dividend"),
+        window: str = Query("5y"),
+        range: str = Query("all", description="1y / 3y / 5y / 10y / all"),
+    ) -> dict:
+        s = ctx(request)
+        try:
+            return s.series.overview_payload(
+                normalize_code(code), metric, window=window, range_key=range
             )
         except KeyError as e:
             raise HTTPException(404, str(e)) from e
@@ -324,9 +362,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ------------------------------------------------------------ 静态页
     static_dir = st.static_dir
     if static_dir is not None:
+        root = static_dir.resolve()
         app.mount(
             "/assets",
-            StaticFiles(directory=str(static_dir / "assets")),
+            StaticFiles(directory=str(root / "assets")),
             name="assets",
         )
 
@@ -334,10 +373,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         def spa(full_path: str):  # noqa: ANN202
             if full_path.startswith("api/"):
                 raise HTTPException(404, "not found")
-            target = static_dir / full_path
+            # 只允许落在静态目录内：resolve() 之后再比较，挡住 ../ 与 C:\... 这类绝对路径
+            target = (root / full_path).resolve() if full_path else root
+            if target != root and not target.is_relative_to(root):
+                raise HTTPException(404, "not found")
             if full_path and target.is_file():
                 return FileResponse(str(target))
-            return FileResponse(str(static_dir / "index.html"))
+            return FileResponse(str(root / "index.html"))
     else:
 
         @app.get("/")

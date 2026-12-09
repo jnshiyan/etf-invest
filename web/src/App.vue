@@ -83,6 +83,20 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
+/* 窄屏：侧栏收到上面，主区占满。原来窄屏下主区被挤成 420-286=134px，
+   图上什么都看不清——这本身就是「看不清」的一部分。 */
+@media (max-width: 900px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: auto;
+  }
+
+  .main {
+    padding: 14px 14px 32px;
+  }
+}
+
 .main {
   min-width: 0;
   overflow-y: auto;

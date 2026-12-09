@@ -169,3 +169,133 @@ def test_custom_indicator_roundtrip(client):
 def test_sync_runs(client):
     assert client.get("/api/sync/runs").status_code == 200
     assert client.get("/api/macro/bond-yield").json() == {"dates": [], "values": []}
+
+
+# --------------------------------------------------------------- 静态页安全
+@pytest.fixture()
+def static_client(tmp_path):
+    """带真实静态目录的 app：验证 SPA 兜底路由不会越出 dist。"""
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>spa</html>", encoding="utf-8")
+    (dist / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("TOP-SECRET", encoding="utf-8")
+
+    monkeypatch_env = {
+        "ETFINVEST_DATA": str(tmp_path / "data"),
+        "ETFINVEST_DB": str(tmp_path / "data" / "s.duckdb"),
+        "ETFINVEST_STATIC": str(dist),
+    }
+    import os
+
+    old = {k: os.environ.get(k) for k in monkeypatch_env}
+    os.environ.update(monkeypatch_env)
+    try:
+        import importlib
+
+        from etfinvest import config as config_mod
+
+        importlib.reload(config_mod)
+        from etfinvest.api.app import create_app
+
+        app = create_app(config_mod.Settings())
+        with TestClient(app) as c:
+            yield c
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        importlib.reload(config_mod)
+
+
+def test_spa_serves_deep_link(static_client):
+    r = static_client.get("/indices/000300")
+    assert r.status_code == 200
+    assert "spa" in r.text
+
+
+def test_spa_serves_assets(static_client):
+    r = static_client.get("/assets/app.js")
+    assert r.status_code == 200
+    assert "console.log" in r.text
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/..%2f..%2fsecret.txt",
+        "/..%2fsecret.txt",
+        "/%2e%2e%2fsecret.txt",
+        "/C:%5CWindows%5Cwin.ini",
+    ],
+)
+def test_spa_blocks_path_traversal(static_client, path):
+    r = static_client.get(path)
+    assert r.status_code == 404, r.text
+    assert "TOP-SECRET" not in r.text
+
+
+def test_cors_only_allows_loopback(static_client):
+    evil = static_client.get("/api/health", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in {k.lower() for k in evil.headers}
+    good = static_client.get("/api/health", headers={"Origin": "http://127.0.0.1:8848"})
+    assert good.headers.get("access-control-allow-origin") == "http://127.0.0.1:8848"
+
+
+# --------------------------------------------------------------- 首屏 overview
+def test_overview_endpoint(client):
+    r = client.get("/api/indices/000300/overview", params={"metric": "pe", "window": "1y"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["ok"] is True
+    assert body["metric"] == "pe"
+    assert body["value"] is not None
+    assert body["percentiles"]["window"]["ok"] is True
+    assert set(body["zones"]) == {"p20", "p40", "p50", "p60", "p80"}
+    assert set(body["verdicts"]) == {"volume", "valuation", "roe"}
+
+
+def test_overview_rejects_unknown_metric(client):
+    r = client.get("/api/indices/000300/overview", params={"metric": "magic"})
+    assert r.status_code == 400
+
+
+def test_overview_rejects_bad_window(client):
+    r = client.get("/api/indices/000300/overview", params={"metric": "pe", "window": "zzz"})
+    assert r.status_code == 400
+
+
+def test_overview_unknown_index(client):
+    assert client.get("/api/indices/999999/overview").status_code == 404
+
+
+def test_overview_missing_metric_is_200_with_reason(client):
+    r = client.get("/api/indices/000300/overview", params={"metric": "ps"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is False and body["error"]
+
+
+def test_series_bands_five(client):
+    three = client.get("/api/indices/000300/series", params={"expressions": "pe", "window": "1y"}).json()
+    five = client.get(
+        "/api/indices/000300/series",
+        params={"expressions": "pe", "window": "1y", "bands": "5"},
+    ).json()
+    off = client.get(
+        "/api/indices/000300/series",
+        params={"expressions": "pe", "window": "1y", "bands": "0"},
+    ).json()
+    assert "p30" in three["indicators"][0]
+    assert "p20" in five["indicators"][0] and "p80" in five["indicators"][0]
+    assert "p50" not in off["indicators"][0]
+
+
+def test_meta_has_valuation_anchor(client):
+    body = client.get("/api/indices/000300").json()
+    assert "valuation_last_date" in body
+    assert "valuation_stale_days" in body
+    assert "has_ps" in body
+    assert body["coverage"]["close"] == 1.0

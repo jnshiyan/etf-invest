@@ -39,6 +39,30 @@ def fetch_pb_weekly(http: HttpClient, dj_code: str) -> pd.DataFrame:
     return _series(http, "pb_history", dj_code)
 
 
+def fetch_roe_weekly(http: HttpClient, dj_code: str) -> pd.DataFrame:
+    """ROE 历史（周频）。
+
+    有这一列就用官方序列，别拿 PB/PE 去反推 ROE 再当成「官方 ROE」。
+    """
+    payload = http.get_json(
+        f"{BASE}/roe_history/{dj_code}",
+        params={"day": "all"},
+        headers={"Referer": REFERER},
+    )
+    data = payload.get("data") or {}
+    rows = data.get("index_eva_roe_growths")
+    if not rows:
+        raise HttpError(f"蛋卷 roe_history 无数据: {dj_code} ({payload.get('message')})")
+    df = pd.DataFrame(rows)
+    out = pd.DataFrame(
+        {
+            "date": pd.to_datetime(df["ts"], unit="ms").dt.normalize(),
+            "roe": pd.to_numeric(df["roe"], errors="coerce"),
+        }
+    )
+    return out.dropna().drop_duplicates(subset=["date"]).sort_values("date")
+
+
 def fetch_detail(http: HttpClient, dj_code: str) -> dict:
     """当前快照：pe / pb / roe / 股息率 / 国债收益率 / 分位。"""
     payload = http.get_json(f"{BASE}/detail/{dj_code}", headers={"Referer": REFERER})

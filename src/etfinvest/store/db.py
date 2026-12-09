@@ -10,6 +10,12 @@ import pandas as pd
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
+# 老库升级：CREATE TABLE IF NOT EXISTS 不会补列，这里逐条 ALTER（幂等）
+MIGRATIONS = [
+    "ALTER TABLE index_valuation_weekly ADD COLUMN IF NOT EXISTS ps DOUBLE",
+    "ALTER TABLE index_valuation_weekly ADD COLUMN IF NOT EXISTS source_detail VARCHAR",
+]
+
 
 class Database:
     """极薄的 DuckDB 封装。
@@ -39,6 +45,12 @@ class Database:
         sql = SCHEMA_PATH.read_text(encoding="utf-8")
         with self._write_lock:
             self.conn.execute(sql)
+            for stmt in MIGRATIONS:
+                try:
+                    self.conn.execute(stmt)
+                except duckdb.Error:
+                    # 极老的库或已迁移过的情形：忽略即可，后续查询会暴露真正的问题
+                    pass
 
     def close(self) -> None:
         c = getattr(self._local, "conn", None)

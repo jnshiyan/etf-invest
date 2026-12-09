@@ -36,9 +36,12 @@ CREATE TABLE IF NOT EXISTS index_valuation_weekly (
   date            DATE,
   pe              DOUBLE,
   pb              DOUBLE,
+  ps              DOUBLE,
   dividend_yield  DOUBLE,
   roe             DOUBLE,
   source          VARCHAR,
+  -- history = 周频历史点；snapshot = 同步当天的估值快照（它才是最新的锚点）
+  source_detail   VARCHAR,
   PRIMARY KEY (code, date)
 );
 

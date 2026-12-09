@@ -6,13 +6,18 @@ import {
   type Catalog,
   type ConstituentPayload,
   type IndicatorDef,
+  type MetricKey,
+  type Overview,
   type SeriesPayload,
   type SnapshotPayload,
 } from '../api'
 import ChartPanel from './ChartPanel.vue'
+import DateField from './DateField.vue'
 import ConstituentTable from './ConstituentTable.vue'
 import IndicatorBar from './IndicatorBar.vue'
+import MetricTabs from './MetricTabs.vue'
 import SnapshotCards from './SnapshotCards.vue'
+import VerdictBar from './VerdictBar.vue'
 
 const props = defineProps<{ code: string; catalog: Catalog | null }>()
 const emit = defineEmits<{ (e: 'synced'): void }>()
@@ -28,6 +33,13 @@ const snapshot = ref<SnapshotPayload | null>(null)
 const constituents = ref<ConstituentPayload | null>(null)
 const labels = ref<Record<string, string>>({})
 const custom = ref<IndicatorDef[]>([])
+
+// 首屏：一个口径 + 一屏一请求
+const metric = ref<MetricKey>((localStorage.getItem('etfinvest:metric') as MetricKey) || 'pe')
+const overview = ref<Overview | null>(null)
+const loadingOverview = ref(false)
+const overviewError = ref('')
+const deepOpen = ref(localStorage.getItem('etfinvest:deep') === '1')
 
 const loadingSeries = ref(false)
 const loadingSnap = ref(false)
@@ -92,6 +104,41 @@ const view = computed(() => {
   return { dates, price, indicators }
 })
 
+/** 首屏曲线：单口径 + 五档分位，直接用 overview 的返回，不再单独发 /series */
+const overviewChart = computed(() => {
+  const o = overview.value
+  if (!o || !o.ok || !o.dates?.length) return null
+  const z = o.zones || {}
+  return {
+    dates: o.dates,
+    price: o.price?.close || [],
+    indicators: [
+      {
+        expression: o.expression || o.metric,
+        values: o.values || [],
+        p20: z.p20,
+        p40: z.p40,
+        p50: z.p50,
+        p60: z.p60,
+        p80: z.p80,
+      },
+    ],
+  }
+})
+
+/** 首屏图只需要当前口径一个名字 */
+const overviewLabels = computed<Record<string, string>>(() => {
+  const o = overview.value
+  if (!o) return {}
+  return { [o.expression || o.metric]: o.label }
+})
+
+const overviewWindowLabel = computed(() => {
+  const w = overview.value?.window
+  const map: Record<string, string> = { '1y': '1 年', '3y': '3 年', '5y': '5 年', '10y': '10 年', all: '成立以来' }
+  return w ? map[w] || w : '5 年'
+})
+
 async function loadCustomIndicators() {
   try {
     const res = await api.indicators()
@@ -113,6 +160,7 @@ async function loadSeries(keepCursor = true) {
     const payload = await api.series(props.code, {
       expressions: expressions.value.join(','),
       window: windowKey.value,
+      bands: 5,
     })
     series.value = payload
     const map = { ...labels.value }
@@ -132,6 +180,34 @@ async function loadSeries(keepCursor = true) {
     series.value = null
   } finally {
     loadingSeries.value = false
+  }
+}
+
+/** 「最新一天」只有一个口径：当前可见区间的最后一天，其次退回 overview 的最后一天。 */
+function latestDate(): string | null {
+  const visible = view.value?.dates
+  if (visible?.length) return visible[visible.length - 1]
+  const all = series.value?.dates
+  if (all?.length) return all[all.length - 1]
+  return overview.value?.last_date || null
+}
+
+function jumpLatest() {
+  const d = latestDate()
+  if (d) cursorDate.value = d
+}
+
+/** 进入页面 / 切指数 / 打开折叠区时，都落在最新一天，而不是留空或停在旧日期 */
+function settleCursor(force = false) {
+  const latest = latestDate()
+  if (!latest) return
+  if (force || !cursorDate.value) {
+    cursorDate.value = latest
+    return
+  }
+  const first = view.value?.dates?.[0] || series.value?.dates?.[0]
+  if (first && (cursorDate.value < first || cursorDate.value > latest)) {
+    cursorDate.value = latest
   }
 }
 
@@ -156,6 +232,32 @@ function scheduleSnapshot() {
   snapTimer = window.setTimeout(loadSnapshot, 120)
 }
 
+async function loadOverview() {
+  loadingOverview.value = true
+  overviewError.value = ''
+  try {
+    const res = await api.overview(props.code, { metric: metric.value, window: '5y', range: 'all' })
+    overview.value = res
+    if (!cursorDate.value && res.ok && res.last_date) cursorDate.value = res.last_date
+    if (!res.ok) {
+      overviewError.value = res.error || '该口径没有可用数据'
+      // 口径缺失时自动退到有数据的那个（不要给用户一个空屏）
+      const m = res.meta
+      const next: MetricKey | null =
+        m?.has_pe ? 'pe' : m?.has_pb ? 'pb' : (m?.has_dividend_yield_est ?? m?.has_dividend_yield) ? 'dividend' : null
+      if (next && next !== metric.value) {
+        metric.value = next
+        return
+      }
+    }
+  } catch (e) {
+    overviewError.value = String(e)
+    overview.value = null
+  } finally {
+    loadingOverview.value = false
+  }
+}
+
 async function loadConstituents() {
   try {
     constituents.value = await api.constituents(props.code, 10)
@@ -166,8 +268,31 @@ async function loadConstituents() {
 
 onMounted(async () => {
   await loadCustomIndicators()
-  await Promise.all([loadSeries(), loadConstituents()])
+  await Promise.all([loadOverview(), loadSeries(), loadConstituents()])
+  settleCursor(true)
   loadSnapshot()
+})
+
+watch(
+  () => props.code,
+  async () => {
+    cursorDate.value = null
+    overview.value = null
+    await Promise.all([loadOverview(), loadSeries(), loadConstituents()])
+    settleCursor(true)
+    loadSnapshot()
+  },
+)
+
+watch(metric, async () => {
+  localStorage.setItem('etfinvest:metric', metric.value)
+  await loadOverview()
+})
+
+watch(deepOpen, (v) => {
+  localStorage.setItem('etfinvest:deep', v ? '1' : '0')
+  // 折叠区一打开就把「观察时点」落到最新一天，否则首屏图没有时点可用
+  if (v) settleCursor()
 })
 
 function onCursor(date: string) {
@@ -185,10 +310,7 @@ watch([expressions, windowKey], async () => {
 
 watch(rangeKey, (v) => {
   localStorage.setItem('etfinvest:range', v)
-  const dates = view.value?.dates
-  if (dates?.length && cursorDate.value && cursorDate.value < dates[0]) {
-    cursorDate.value = dates[dates.length - 1]
-  }
+  settleCursor()
 })
 
 function onIndicatorAdded(payload: { expression: string; label: string }) {
@@ -216,6 +338,15 @@ async function syncNow() {
   } finally {
     syncing.value = false
   }
+}
+
+function onDeepToggle(e: Event) {
+  deepOpen.value = (e.target as HTMLDetailsElement).open
+}
+
+async function openLog() {
+  deepOpen.value = true
+  if (!showLog.value) await toggleLog()
 }
 
 async function toggleLog() {
@@ -275,103 +406,147 @@ const coverage = computed(() => {
       </div>
       <div class="actions">
         <button :disabled="syncing" @click="syncNow">{{ syncing ? '同步中…' : '同步本指数' }}</button>
-        <button class="ghost" @click="toggleLog">采集日志</button>
+        <button class="ghost" @click="openLog">采集日志</button>
       </div>
     </header>
 
     <div v-if="error" class="errbox">{{ error }}</div>
 
-    <section class="toolbar">
-      <div class="group">
-        <span class="label">图表区间</span>
-        <button
-          v-for="r in RANGE_OPTIONS"
-          :key="r.key"
-          class="seg"
-          :class="{ on: rangeKey === r.key }"
-          @click="rangeKey = r.key"
-        >
-          {{ r.label }}
-        </button>
-      </div>
-      <div class="group">
-        <span class="label">分位窗口</span>
-        <button
-          v-for="w in WINDOW_OPTIONS"
-          :key="w.key"
-          class="seg"
-          :class="{ on: windowKey === w.key }"
-          @click="windowKey = w.key"
-        >
-          {{ w.label }}
-        </button>
-      </div>
-      <div class="group grow">
-        <span class="label">观察时点</span>
-        <input
-          type="date"
-          class="num"
-          :value="cursorDate || ''"
-          :min="view?.dates?.[0]"
-          :max="view?.dates?.[view.dates.length - 1]"
-          @change="(e) => (cursorDate = (e.target as HTMLInputElement).value || cursorDate)"
-        />
-        <button class="ghost tiny" @click="cursorDate = view?.dates?.[view.dates.length - 1] || cursorDate">
-          跳到最新
-        </button>
-      </div>
-    </section>
+    <!-- 第一屏：结论 → 口径 → 三个数字 → 一张图 -->
+    <VerdictBar
+      :verdicts="overview?.verdicts"
+      :stale-days="overview?.stale_days"
+      :valuation-last-date="overview?.valuation_last_date"
+    />
+
+    <MetricTabs v-model="metric" :meta="overview?.meta || meta" />
+
+    <SnapshotCards :overview="overview" :loading="loadingOverview" />
+
+    <div v-if="overviewError && !overview?.ok" class="errbox">{{ overviewError }}</div>
 
     <ChartPanel
-      v-if="view"
-      :dates="view.dates"
-      :price="view.price"
-      :indicators="view.indicators"
-      :labels="labels"
+      v-if="overviewChart"
+      :dates="overviewChart.dates"
+      :price="overviewChart.price"
+      :indicators="overviewChart.indicators"
+      :labels="overviewLabels"
       :cursor-date="cursorDate"
-      :window-label="windowLabel"
-      :loading="loadingSeries"
+      :window-label="overviewWindowLabel"
+      :loading="loadingOverview"
       @cursor="onCursor"
     />
+    <div v-else-if="loadingOverview" class="chart-placeholder">计算中…</div>
 
-    <SnapshotCards :snapshot="snapshot" :labels="labels" :window-label="windowLabel" :loading="loadingSnap" />
+    <!-- 第二屏：深度工具，默认折叠，但一个都没删 -->
+    <details class="deep" :open="deepOpen" @toggle="onDeepToggle">
+      <summary>
+        深入分析<span class="muted tiny">多指标对比 · 任意观察时点 · 自定义表达式 · 区间缩放</span>
+      </summary>
 
-    <IndicatorBar
-      :catalog="catalog"
-      :custom="custom"
-      :selected="expressions"
-      :labels="labels"
-      :code="code"
-      :window="windowKey"
-      :availability="availability"
-      @update:selected="(v) => (expressions = v)"
-      @added="onIndicatorAdded"
-      @changed="loadCustomIndicators"
-    />
+      <section class="toolbar">
+        <div class="group">
+          <span class="label">图表区间</span>
+          <button
+            v-for="r in RANGE_OPTIONS"
+            :key="r.key"
+            class="seg"
+            :class="{ on: rangeKey === r.key }"
+            @click="rangeKey = r.key"
+          >
+            {{ r.label }}
+          </button>
+        </div>
+        <div class="group">
+          <span class="label">分位窗口</span>
+          <button
+            v-for="w in WINDOW_OPTIONS"
+            :key="w.key"
+            class="seg"
+            :class="{ on: windowKey === w.key }"
+            @click="windowKey = w.key"
+          >
+            {{ w.label }}
+          </button>
+        </div>
+        <div class="group grow">
+          <span class="label">观察时点</span>
+          <DateField
+            :model-value="cursorDate"
+            :min="view?.dates?.[0]"
+            :max="view?.dates?.[view.dates.length - 1]"
+            @update:model-value="(v) => (cursorDate = v || cursorDate)"
+          />
+          <button class="ghost tiny" @click="jumpLatest">跳到最新</button>
+        </div>
+      </section>
 
-    <div class="grid2">
-      <ConstituentTable :payload="constituents" :code="code" />
-      <div class="box">
-        <div class="label">数据来源与口径</div>
-        <ul class="cov">
-          <li v-for="line in coverage" :key="line" class="tiny">{{ line }}</li>
-        </ul>
-        <div class="tiny muted note">
-          PB 日频化：PB_日 = PB_周锚 × 收盘_日 / 收盘_周锚（净资产按季度变动，周内估值变化全来自价格）。
-          分位不预计算，每次按观察时点用窗口函数现算。
+      <ChartPanel
+        v-if="deepOpen && view"
+        :dates="view.dates"
+        :price="view.price"
+        :indicators="view.indicators"
+        :labels="labels"
+        :cursor-date="cursorDate"
+        :window-label="windowLabel"
+        :loading="loadingSeries"
+        @cursor="onCursor"
+      />
+
+      <div v-if="snapshot?.indicators?.length" class="box snap">
+        <div class="label">
+          观察时点 {{ snapshot.as_of }}
+          <span class="muted tiny">按 {{ windowLabel }} 窗口现算</span>
+        </div>
+        <div v-for="it in snapshot.indicators" :key="it.expression" class="snap-row tiny">
+          <span class="name">{{ labels[it.expression] || it.expression }}</span>
+          <span class="num">{{ fmt(it.value, 3) }}</span>
+          <span class="num" :class="it.percentile === undefined ? 'muted' : ''">
+            {{ it.percentile === undefined ? '—' : `${(it.percentile * 100).toFixed(2)}%` }}
+          </span>
+          <span class="muted-2">区间 {{ fmt(it.min, 3) }} ~ {{ fmt(it.max, 3) }}</span>
+          <span class="muted-2">样本 {{ it.window_days || 0 }} 日</span>
+          <span v-if="it.error" class="muted-2">{{ it.error }}</span>
         </div>
       </div>
-    </div>
 
-    <div v-if="showLog" class="box log">
-      <div class="label">最近采集</div>
-      <div v-if="!runs.length" class="tiny muted">没有记录</div>
-      <div v-for="r in runs" :key="r.id" class="log-row tiny">
-        <span class="num muted">{{ r.started_at.slice(0, 19) }}</span>
-        <span class="status" :class="r.status">{{ r.status }}</span>
-        <span class="msg">{{ r.message }}</span>
+      <IndicatorBar
+        :catalog="catalog"
+        :custom="custom"
+        :selected="expressions"
+        :labels="labels"
+        :code="code"
+        :window="windowKey"
+        :availability="availability"
+        @update:selected="(v) => (expressions = v)"
+        @added="onIndicatorAdded"
+        @changed="loadCustomIndicators"
+      />
+
+      <div class="grid2">
+        <ConstituentTable :payload="constituents" :code="code" />
+        <div class="box">
+          <div class="label">数据来源与口径</div>
+          <ul class="cov">
+            <li v-for="line in coverage" :key="line" class="tiny">{{ line }}</li>
+          </ul>
+          <div class="tiny muted note">
+            PB 日频化：PB_日 = PB_周锚 × 收盘_日 / 收盘_周锚（净资产按季度变动，周内估值变化全来自价格）。
+            分位不预计算，每次按观察时点用窗口函数现算。
+          </div>
+        </div>
       </div>
-    </div>
+
+      <div v-if="showLog" class="box log">
+        <div class="label">最近采集</div>
+        <div v-if="!runs.length" class="tiny muted">没有记录</div>
+        <div v-for="r in runs" :key="r.id" class="log-row tiny">
+          <span class="num muted">{{ r.started_at.slice(0, 19) }}</span>
+          <span class="status" :class="r.status">{{ r.status }}</span>
+          <span class="msg">{{ r.message }}</span>
+        </div>
+      </div>
+    </details>
   </div>
 </template>
 
@@ -387,6 +562,26 @@ const coverage = computed(() => {
   display: flex;
   align-items: flex-start;
   gap: 20px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 900px) {
+  .head {
+    gap: 12px;
+  }
+
+  .head .quote {
+    margin-left: 0;
+    text-align: left;
+  }
+
+  .head .actions {
+    margin-left: auto;
+  }
+
+  .head .actions button {
+    white-space: nowrap;
+  }
 }
 
 .title h1 {
@@ -546,5 +741,89 @@ const coverage = computed(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.chart-placeholder {
+  display: grid;
+  place-items: center;
+  height: 452px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--muted-2);
+  font-size: 13px;
+}
+
+.deep {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(17, 23, 33, 0.5);
+  padding: 0;
+}
+
+.deep > summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  list-style: none;
+}
+
+.deep > summary::-webkit-details-marker {
+  display: none;
+}
+
+.deep > summary::before {
+  content: '▸';
+  color: var(--muted-2);
+  transition: transform 0.12s;
+}
+
+.deep[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.deep[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.deep > summary:hover {
+  color: var(--text);
+}
+
+.deep {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.deep > :deep(*:not(summary)) {
+  margin: 12px 14px 0;
+}
+
+.deep > :deep(*:last-child) {
+  margin-bottom: 14px;
+}
+
+.snap .snap-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.4fr) 90px 80px 1.5fr 1fr;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line-soft);
+  align-items: baseline;
+}
+
+.snap .snap-row:last-child {
+  border-bottom: none;
+}
+
+.snap .name {
+  color: var(--muted);
+}
+
+.muted-2 {
+  color: var(--muted-2);
 }
 </style>

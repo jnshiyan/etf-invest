@@ -1,210 +1,222 @@
 <script setup lang="ts">
+/**
+ * 首屏三格：当前值 / 近 N 年百分位 / 成立以来百分位。
+ *
+ * 每个百分位下面画一条 0~100 的细条，用五档色标出当前位置，
+ * 「偏高还是偏低」一眼可见，不必先读数字再换算。
+ */
 import { computed } from 'vue'
-import { fmt, type SnapshotItem, type SnapshotPayload } from '../api'
+import { fmt, type Overview } from '../api'
 
-const props = defineProps<{
-  snapshot: SnapshotPayload | null
-  labels: Record<string, string>
-  windowLabel: string
-  loading?: boolean
-}>()
+const props = defineProps<{ overview: Overview | null; loading?: boolean }>()
 
-function zone(pct: number | undefined): 'cheap' | 'mid' | 'rich' | 'unknown' {
-  if (pct === undefined || pct === null || Number.isNaN(pct)) return 'unknown'
-  if (pct < 0.3) return 'cheap'
-  if (pct > 0.7) return 'rich'
-  return 'mid'
+const view = computed(() => {
+  const o = props.overview
+  if (!o || !o.ok) return null
+  const w = o.percentiles?.window
+  const a = o.percentiles?.all
+  return {
+    value: o.value,
+    label: o.label,
+    metric: o.metric,
+    lastDate: o.last_date,
+    windowLabel: w?.ok ? windowName(w.window) : '',
+    pctWindow: w?.ok ? w.percentile : undefined,
+    pctAll: a?.ok ? a.percentile : undefined,
+    windowStart: w?.window_start,
+    allStart: a?.window_start,
+    allDays: a?.window_days,
+    days: w?.window_days,
+    staleDays: o.stale_days,
+    valuationLastDate: o.valuation_last_date,
+    errorW: w?.ok ? '' : w?.error || '样本不足',
+    errorA: a?.ok ? '' : a?.error || '样本不足',
+  }
+})
+
+function windowName(key?: string): string {
+  if (!key) return ''
+  const map: Record<string, string> = { '1y': '1 年', '3y': '3 年', '5y': '5 年', '10y': '10 年', all: '成立以来' }
+  return map[key] || key
 }
 
-const zoneText = { cheap: '偏低', mid: '中性', rich: '偏高', unknown: '—' } as const
-
-function items(): SnapshotItem[] {
-  return props.snapshot?.indicators ?? []
+/** 五档：<20 / 20-40 / 40-60 / 60-80 / >80 */
+function zoneClass(pct?: number): string {
+  if (pct === undefined) return 'unknown'
+  if (pct <= 0.2) return 'z1'
+  if (pct <= 0.4) return 'z2'
+  if (pct <= 0.6) return 'z3'
+  if (pct <= 0.8) return 'z4'
+  return 'z5'
 }
 
-function pctText(item: SnapshotItem): string {
-  return item.percentile == null ? '—' : `${(item.percentile * 100).toFixed(1)}%`
+function pctText(pct?: number): string {
+  return pct === undefined ? '—' : `${(pct * 100).toFixed(2)}%`
 }
 
-const windowText = computed(() => props.windowLabel)
+function zoneText(pct?: number): string {
+  if (pct === undefined) return ''
+  if (pct <= 0.2) return '过低'
+  if (pct <= 0.4) return '偏低'
+  if (pct <= 0.6) return '适中'
+  if (pct <= 0.8) return '偏高'
+  return '过高'
+}
 </script>
 
 <template>
-  <div class="cards">
-    <div v-for="item in items()" :key="item.expression" class="card">
-      <div class="card-head">
-        <span class="name">{{ labels[item.expression] || item.expression }}</span>
-        <span class="zone tiny" :class="zone(item.percentile)">
-          {{ item.ok ? zoneText[zone(item.percentile)] : '不可用' }}
-        </span>
-      </div>
-
-      <div v-if="item.ok" class="value-row">
-        <span class="value num">{{ fmt(item.value, 3) }}</span>
-        <span class="pct num" :class="zone(item.percentile)">{{ pctText(item) }}</span>
-      </div>
-      <div v-else class="value-row">
-        <span class="value num muted">—</span>
-      </div>
-
-      <div v-if="item.ok" class="bar">
-        <div class="bar-track">
-          <div class="band cheap"></div>
-          <div class="band mid"></div>
-          <div class="band rich"></div>
-          <div class="marker" :style="{ left: `${(item.percentile! * 100).toFixed(2)}%` }"></div>
+  <section class="cards">
+    <div class="card value">
+      <div class="label">{{ view?.label || '当前值' }}</div>
+      <div v-if="loading && !view" class="big muted">计算中…</div>
+      <template v-else-if="view">
+        <div class="big num">{{ fmt(view.value) }}</div>
+        <div class="tiny muted">
+          更新至 <span class="num">{{ view.lastDate }}</span>
+          <span v-if="view.staleDays !== null && view.staleDays !== undefined && view.staleDays > 2" class="warn">
+            · 估值锚点 {{ view.valuationLastDate }}（{{ view.staleDays }} 天前）
+          </span>
         </div>
-        <div class="bar-labels tiny">
-          <span>0</span><span>30</span><span>70</span><span>100</span>
-        </div>
-      </div>
-
-      <div v-if="item.ok" class="card-foot tiny">
-        <span>
-          近 {{ windowText }}分位
-          <span v-if="item.cursor && item.date !== item.cursor" class="asof">（值取自 {{ item.date }}）</span>
-        </span>
-        <span v-if="item.window_start" class="num">{{ item.window_start }} →</span>
-      </div>
-      <div v-if="item.ok" class="card-foot tiny">
-        <span class="muted">
-          区间 <span class="num">{{ fmt(item.min, 3) }}</span> ~ <span class="num">{{ fmt(item.max, 3) }}</span>
-        </span>
-        <span class="muted">{{ item.window_days }} 日样本</span>
-      </div>
-      <div v-if="!item.ok && item.error" class="card-foot tiny err">{{ item.error }}</div>
+      </template>
+      <div v-else class="tiny muted">该口径暂无数据</div>
     </div>
-    <div v-if="loading" class="card loading tiny muted">计算中…</div>
-  </div>
+
+    <div class="card">
+      <div class="label">近{{ view?.windowLabel || '5 年' }}百分位</div>
+      <div v-if="view" class="big num" :class="zoneClass(view.pctWindow)">
+        {{ pctText(view.pctWindow) }}
+        <span class="zone">{{ zoneText(view.pctWindow) }}</span>
+      </div>
+      <div v-if="view" class="track" :class="zoneClass(view.pctWindow)">
+        <div class="fill" :style="{ width: `${(view.pctWindow ?? 0) * 100}%` }"></div>
+        <i v-for="t in [20, 40, 60, 80]" :key="t" class="tick" :style="{ left: `${t}%` }"></i>
+      </div>
+      <div v-if="view" class="tiny muted-2">
+        {{ view.errorW || `样本 ${view.days} 日 · 自 ${view.windowStart}` }}
+      </div>
+      <div v-else class="tiny muted">—</div>
+    </div>
+
+    <div class="card">
+      <div class="label">成立以来百分位</div>
+      <div v-if="view" class="big num" :class="zoneClass(view.pctAll)">
+        {{ pctText(view.pctAll) }}
+        <span class="zone">{{ zoneText(view.pctAll) }}</span>
+      </div>
+      <div v-if="view" class="track" :class="zoneClass(view.pctAll)">
+        <div class="fill" :style="{ width: `${(view.pctAll ?? 0) * 100}%` }"></div>
+        <i v-for="t in [20, 40, 60, 80]" :key="t" class="tick" :style="{ left: `${t}%` }"></i>
+      </div>
+      <div v-if="view" class="tiny muted-2">
+        {{ view.errorA || (view.allStart ? `样本 ${view.allDays} 日 · 自 ${view.allStart}` : '全历史样本') }}
+      </div>
+      <div v-else class="tiny muted">—</div>
+    </div>
+  </section>
 </template>
 
 <style scoped>
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+}
+
+@media (max-width: 900px) {
+  .cards {
+    grid-template-columns: 1fr;
+  }
 }
 
 .card {
   background: var(--bg-panel);
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 11px 13px 10px;
-}
-
-.card.loading {
-  display: grid;
-  place-items: center;
-  min-height: 120px;
-}
-
-.card-head {
+  padding: 11px 13px 12px;
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.label {
+  font-size: 11.5px;
+  color: var(--muted-2);
+  letter-spacing: 0.02em;
+}
+
+.big {
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 600;
+  display: flex;
   align-items: baseline;
   gap: 8px;
 }
 
-.name {
-  font-size: 12.5px;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.big .zone {
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  opacity: 0.85;
 }
 
-.zone.cheap,
-.pct.cheap {
-  color: var(--cheap);
-}
-.zone.rich,
-.pct.rich {
-  color: var(--rich);
-}
-.zone.mid,
-.pct.mid {
-  color: var(--accent);
-}
-.zone.unknown {
-  color: var(--muted-2);
+.big.z1,
+.big.z2 {
+  color: #4ec08a;
 }
 
-.value-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin: 4px 0 7px;
+.big.z3 {
+  color: var(--text);
 }
 
-.value {
-  font-size: 25px;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+.big.z4,
+.big.z5 {
+  color: #e2705f;
 }
 
-.pct {
-  font-size: 15px;
-}
-
-.bar {
-  margin-bottom: 6px;
-}
-
-.bar-track {
+.track {
   position: relative;
-  height: 7px;
-  border-radius: 4px;
-  overflow: hidden;
-  display: flex;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(47, 160, 106, 0.5) 0%,
+    rgba(47, 160, 106, 0.5) 20%,
+    rgba(156, 182, 63, 0.5) 20%,
+    rgba(156, 182, 63, 0.5) 40%,
+    rgba(125, 143, 150, 0.45) 40%,
+    rgba(125, 143, 150, 0.45) 60%,
+    rgba(232, 176, 75, 0.5) 60%,
+    rgba(232, 176, 75, 0.5) 80%,
+    rgba(204, 90, 74, 0.5) 80%
+  );
+  margin: 2px 0 1px;
 }
 
-.band {
-  height: 100%;
+.track .fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: #cfe0ee;
+  opacity: 0;
 }
 
-.band.cheap {
-  width: 30%;
-  background: rgba(63, 176, 122, 0.3);
-}
-.band.mid {
-  width: 40%;
-  background: rgba(224, 164, 88, 0.22);
-}
-.band.rich {
-  width: 30%;
-  background: rgba(224, 87, 79, 0.3);
-}
-
-.marker {
+.track .tick {
   position: absolute;
   top: -2px;
-  width: 2px;
-  height: 11px;
-  background: var(--text);
-  box-shadow: 0 0 0 1px rgba(11, 15, 20, 0.9);
-  transform: translateX(-1px);
+  width: 1px;
+  height: 8px;
+  background: rgba(11, 15, 20, 0.75);
 }
 
-.bar-labels {
-  display: flex;
-  justify-content: space-between;
+.warn {
+  color: #d9a441;
+}
+
+.muted-2 {
   color: var(--muted-2);
-  margin-top: 3px;
-}
-
-.card-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--muted-2);
-  margin-top: 2px;
-}
-
-.err {
-  color: #ff9d95;
-}
-
-.asof {
-  color: #6b7a8b;
 }
 </style>

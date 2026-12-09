@@ -207,3 +207,73 @@ def test_missing_code_raises(svc: SeriesService):
 def test_code_mapping(code, market, danjuan):
     assert guess_market(code) == market
     assert to_danjuan_code(code) == danjuan
+
+
+# ------------------------------------------------------------ 五档分区 / 首屏
+def test_bands_three_five_off(svc: SeriesService):
+    three = svc.chart_payload(CODE, ["pe"], window="1y")
+    five = svc.chart_payload(CODE, ["pe"], window="1y", bands=5)
+    off = svc.chart_payload(CODE, ["pe"], window="1y", bands=0)
+    assert "p30" in three["indicators"][0] and "p20" not in three["indicators"][0]
+    assert "p20" in five["indicators"][0] and "p80" in five["indicators"][0]
+    assert "p30" not in off["indicators"][0] and "p50" not in off["indicators"][0]
+
+
+def test_overview_shape(svc: SeriesService):
+    d = svc.overview_payload(CODE, "pe", window="1y", range_key="all")
+    assert d["ok"] is True
+    assert d["metric"] == "pe" and d["label"] == "PE_TTM"
+    assert d["value"] is not None and d["last_date"]
+    assert set(d["zones"]) == {"p20", "p40", "p50", "p60", "p80"}
+    assert d["percentiles"]["window"]["ok"] and d["percentiles"]["all"]["ok"]
+    assert len(d["dates"]) == len(d["values"]) == len(d["zones"]["p50"])
+    for kind in ("volume", "valuation", "roe"):
+        assert d["verdicts"][kind]["caliber"], kind
+        assert d["verdicts"][kind]["label"]
+
+
+def test_overview_zones_monotonic(svc: SeriesService):
+    d = svc.overview_payload(CODE, "pe", window="1y")
+    keys = ("p20", "p40", "p50", "p60", "p80")
+    checked = 0
+    for i in range(len(d["dates"])):
+        vals = [d["zones"][k][i] for k in keys]
+        if any(v is None for v in vals):
+            continue
+        assert vals == sorted(vals), (i, vals)
+        checked += 1
+    assert checked > 60  # 前 30 个交易日样本不足，分位线从那里才开始
+
+
+def test_overview_percentile_matches_percentile_at(svc: SeriesService):
+    d = svc.overview_payload(CODE, "pe", window="1y")
+    ref = svc.percentile_at(CODE, "pe", None, "1y")
+    assert d["percentiles"]["window"]["percentile"] == pytest.approx(ref["percentile"], abs=1e-9)
+
+
+def test_overview_rejects_unknown_metric(svc: SeriesService):
+    with pytest.raises(ValueError):
+        svc.overview_payload(CODE, "nope")
+
+
+def test_overview_missing_metric_is_explicit(svc: SeriesService):
+    # 测试库里没有 PS：不能报 500，也不能编数字，要明确指出不可用
+    d = svc.overview_payload(CODE, "ps")
+    assert d["ok"] is False
+    assert "PS" in d["error"] or "ps" in d["error"]
+
+
+def test_meta_exposes_valuation_anchor(svc: SeriesService):
+    _, meta = svc.load_frame(CODE)
+    assert meta["valuation_last_date"] == meta["last_date"]  # 夹具里周频锚到最新
+    assert meta["valuation_stale_days"] == 0
+    assert meta["has_ps"] is False
+    assert meta["coverage"]["close"] == 1.0
+
+
+def test_stale_days_grow_when_anchor_old(svc: SeriesService):
+    svc.db.conn.execute("DELETE FROM index_valuation_weekly WHERE date >= '2020-06-01'")
+    svc.invalidate(CODE)
+    _, meta = svc.load_frame(CODE)
+    assert meta["valuation_last_date"] < meta["last_date"]
+    assert meta["valuation_stale_days"] > 0

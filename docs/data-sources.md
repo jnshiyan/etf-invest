@@ -33,7 +33,7 @@
 | 10Y 国债历史短 | 货币网逐月回补（限速），失败即止；`macro` 覆盖区间在 UI 里显示，股债利差按可用区间计算 |
 | 成分股只有月末快照 | 存 `as_of`，UI 显示"截至 YYYY-MM-DD" |
 
-## 首轮全量同步结果（43 个指数入库）
+## 首轮全量同步结果（43 个指数入库，加中证A500 后 44 个）
 
 | 项 | 结果 |
 |---|---|
@@ -62,3 +62,29 @@ PE 系指标（含 `1/pe`、`pe.percentile`）照常可用。**不伪造 PB。**
    （value 写 `1.83` 或 `0.0183` 都认，>1 自动按百分比折算）
 
 国债数据缺失时：`bond_yield` 全为空 → 股债利差 / 股息率-国债在 UI 里直接标"不可用"，其余指标不受影响。
+
+
+## 估值源探针（2026-12-08 实测，`python tools/probe_valuation.py`）
+
+| 候选 | 结果 |
+|---|---|
+| 蛋卷 `pb_history?day=all` | **可用**。000300：517 点，2016-12-07 → **2026-12-07**，中位步长 7 天（周频） |
+| 蛋卷 `pb_history?day=5y` | 可用（259 点） |
+| 蛋卷 `pb_history?day=1y` | **报「没有数据」**，别用这个参数 |
+| 蛋卷 `pe_history` | 同上，到 2026-12-07 |
+| 蛋卷 `roe_history` | **可用**。366 点，到 2026-12-07 → ROE 用官方序列，不再 PB/PE 反推 |
+| 蛋卷 `ps_history` / `yeild_history` | 不可用（返回空，`detail.ps` 恒为 null） |
+| 蛋卷 `detail` | 可用。`ts=2026-12-07 16:00`，含 `pe/pb/yeild/roe` + `pb_percentile/pe_percentile` |
+| 中证 `perf/index-perf`（000510） | **可用**。709 行（2024-01 起），末点 2026-12-08，PE 14.37 |
+| 中证 `perf/index-perf`（无 startDate） | 返回 `Parameter Errors`，必须带 `startDate`/`endDate` |
+| 中证A500 `000510` 在蛋卷 | **无覆盖**（pe/pb/roe/detail 全部空）→ 只有官方 PE，PB/PS 禁用 |
+
+结论：
+
+1. **PB 不是「停在 2026-08」**：周频历史本身到最新交易日，DB 里 `index_valuation_weekly`
+   的最后一行就是锚点。真正需要暴露的是「锚点之后是外推」，已用
+   `meta.valuation_last_date` / `valuation_stale_days` 做进接口与 UI。
+2. **PS 没有源**，UI 禁用，不做估算。
+3. **股息率只有快照**（`detail.yeild`），没有历史序列 → 只能快照累积 + 按点位重锚，UI 必须标快照日期。
+4. **000510 走官方日频 PE**，与参考 App 的 15.60 有差异属正常：官方口径是滚动 PE_TTM，
+   对端口径不明，这里只认官方值。

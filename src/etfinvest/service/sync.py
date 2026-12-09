@@ -104,10 +104,15 @@ class SyncService:
         if with_valuation:
             dj_code = to_danjuan_code(code)
             frames: list[pd.DataFrame] = []
-            for kind, fetcher in (("pe", danjuan.fetch_pe_weekly), ("pb", danjuan.fetch_pb_weekly)):
+            for kind, fetcher in (
+                ("pe", danjuan.fetch_pe_weekly),
+                ("pb", danjuan.fetch_pb_weekly),
+                ("roe", danjuan.fetch_roe_weekly),
+            ):
                 try:
                     part = fetcher(self.http, dj_code)
                     part = part.rename(columns={kind: kind})
+                    part["source_detail"] = "history"
                     frames.append(part)
                     if kind == "pb":
                         has_pb = True
@@ -126,6 +131,8 @@ class SyncService:
                             "pb": pd.to_numeric(detail.get("pb"), errors="coerce"),
                             "dividend_yield": pd.to_numeric(detail.get("yeild"), errors="coerce"),
                             "roe": pd.to_numeric(detail.get("roe"), errors="coerce"),
+                            "ps": pd.to_numeric(detail.get("ps"), errors="coerce"),
+                            "source_detail": "snapshot",
                         }
                     ]
                 )
@@ -144,9 +151,11 @@ class SyncService:
                     .last()
                 )
                 merged["date"] = pd.to_datetime(merged["date"])
-                for col in ("pe", "pb", "dividend_yield", "roe"):
+                for col in ("pe", "pb", "ps", "dividend_yield", "roe"):
                     if col not in merged.columns:
                         merged[col] = np.nan
+                if "source_detail" not in merged.columns:
+                    merged["source_detail"] = np.nan
                 merged["code"] = code
                 merged["source"] = "danjuan"
                 cols = [
@@ -154,9 +163,11 @@ class SyncService:
                     "date",
                     "pe",
                     "pb",
+                    "ps",
                     "dividend_yield",
                     "roe",
                     "source",
+                    "source_detail",
                 ]
                 rows_total += self.db.upsert(
                     "index_valuation_weekly", merged[cols], ["code", "date"]

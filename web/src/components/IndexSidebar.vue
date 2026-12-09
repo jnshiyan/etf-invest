@@ -299,4 +299,12 @@ watch(
   color: #ff9d95;
   line-height: 1.4;
 }
+
+@media (max-width: 900px) {
+  .sidebar {
+    max-height: 38vh;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+}
 </style>
