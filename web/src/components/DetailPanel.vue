@@ -139,6 +139,20 @@ const overviewWindowLabel = computed(() => {
   return w ? map[w] || w : '5 年'
 })
 
+/** 首屏图标题条副文：口径名 + 固定窗口（overview 请求在 loadOverview 里写死 window:'5y'） */
+const overviewCaption = computed(() => {
+  const o = overview.value
+  if (!o) return ''
+  return `${o.label} · 近 ${overviewWindowLabel.value}分位`
+})
+
+/** 深入图标题条副文：把当前窗口/区间/指标数印在图上，控件改了什么一眼可见 */
+const deepCaption = computed(() => {
+  const n = view.value?.indicators.length ?? 0
+  const r = RANGE_OPTIONS.find((x) => x.key === rangeKey.value)?.label || rangeKey.value
+  return `${windowLabel.value} 分位窗口 · 区间 ${r} · ${n} 条指标`
+})
+
 async function loadCustomIndicators() {
   try {
     const res = await api.indicators()
@@ -425,18 +439,24 @@ const coverage = computed(() => {
 
     <div v-if="overviewError && !overview?.ok" class="errbox">{{ overviewError }}</div>
 
-    <ChartPanel
-      v-if="overviewChart"
-      :dates="overviewChart.dates"
-      :price="overviewChart.price"
-      :indicators="overviewChart.indicators"
-      :labels="overviewLabels"
-      :cursor-date="cursorDate"
-      :window-label="overviewWindowLabel"
-      :loading="loadingOverview"
-      @cursor="onCursor"
-    />
-    <div v-else-if="loadingOverview" class="chart-placeholder">计算中…</div>
+    <!-- 杠杆 2：首屏亮色结论卡，与下方 .deep 深色工作台拉开容器层级 -->
+    <section v-if="overviewChart || loadingOverview" class="chart-primary">
+      <ChartPanel
+        v-if="overviewChart"
+        tone="primary"
+        title="当前口径估值"
+        :caption="overviewCaption"
+        :dates="overviewChart.dates"
+        :price="overviewChart.price"
+        :indicators="overviewChart.indicators"
+        :labels="overviewLabels"
+        :cursor-date="cursorDate"
+        :window-label="overviewWindowLabel"
+        :loading="loadingOverview"
+        @cursor="onCursor"
+      />
+      <div v-else-if="loadingOverview" class="chart-placeholder">计算中…</div>
+    </section>
 
     <!-- 第二屏：深度工具，默认折叠，但一个都没删 -->
     <details class="deep" :open="deepOpen" @toggle="onDeepToggle">
@@ -445,6 +465,11 @@ const coverage = computed(() => {
       </summary>
 
       <section class="toolbar">
+        <!-- 杠杆 3：控件归属锚定。文案经作用域事实表核准：观察时点是两图共享光标，不能写成“只作用于下方” -->
+        <div class="tb-tag">
+          <span class="tb-title">下图控制台</span>
+          <span class="tb-note">区间 / 分位窗口只作用于下方工作台 · 观察时点为两图共享光标</span>
+        </div>
         <div class="group">
           <span class="label">图表区间</span>
           <button
@@ -483,6 +508,8 @@ const coverage = computed(() => {
 
       <ChartPanel
         v-if="deepOpen && view"
+        title="深入分析工作台"
+        :caption="deepCaption"
         :dates="view.dates"
         :price="view.price"
         :indicators="view.indicators"
@@ -750,6 +777,35 @@ const coverage = computed(() => {
   border-radius: 10px;
   color: var(--muted-2);
   font-size: 13px;
+}
+
+/* 杠杆 2：首屏亮色结论卡，与 .deep 深色工作台形成层级（灰度下靠明度差可辨） */
+.chart-primary {
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px 2px;
+}
+
+/* 杠杆 3：工具栏归属标签，让“这排控件管哪张图”一眼可判 */
+.tb-tag {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-right: 14px;
+  border-right: 1px solid var(--line);
+}
+
+.tb-title {
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.tb-note {
+  color: var(--muted-2);
+  font-size: 11px;
+  font-weight: 400;
 }
 
 .deep {

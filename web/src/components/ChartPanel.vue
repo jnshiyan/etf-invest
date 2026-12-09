@@ -21,8 +21,15 @@ const props = defineProps<{
   indicators: IndicatorSeries[]
   labels: Record<string, string>
   cursorDate: string | null
+  // windowLabel 暂未消费（caption 由调用方显式给出，信息已覆盖窗口）；保留声明，两个调用方都在传
   windowLabel: string
   loading?: boolean
+  /** 角色标题，如「当前口径估值」；不传则不渲染标题条 */
+  title?: string
+  /** 标题条右侧弱化说明 */
+  caption?: string
+  /** 层级基调：primary=首屏结论卡（琥珀点），deep=工作台（灰点）；默认 deep */
+  tone?: 'primary' | 'deep'
 }>()
 
 const emit = defineEmits<{ (e: 'cursor', date: string): void }>()
@@ -549,33 +556,40 @@ watch(
 
 <template>
   <div class="chart-wrap">
-    <div ref="el" class="chart"></div>
-    <div v-if="loading" class="veil">计算中…</div>
-    <div v-if="indicators.length && indicators[0].error" class="veil err">
-      {{ indicators[0].error }}
-    </div>
-    <div class="legend">
-      <span class="item">
-        <span class="bar solid" :style="{ background: '#93a8bd' }"></span>收盘点位
-      </span>
-      <span v-for="(ind, i) in indicators" :key="ind.expression" class="item">
-        <span
-          class="bar"
-          :class="i === 0 ? 'solid thick' : i === 1 ? 'dashed' : 'dotted'"
-          :style="i === 0 ? { background: PRIMARY_COLOR } : { borderTopColor: ['#eef4fb', '#57a7ff', '#b98cff', '#4ec9b0'][i % 4] }"
-        ></span>
-        {{ labels[ind.expression] || ind.expression }}
-      </span>
-      <span v-for="e in legendEdges" :key="e.label" class="item">
-        <span class="bar wide" :class="{ grad: e.dash === 'dashed' }" :style="swatchStyle(e)"></span>
-        {{ e.label }} 分位
-      </span>
-      <span v-if="indicators[0]?.p50" class="item">
-        <span class="bar wide dotted" :style="{ borderTopColor: MEDIAN_COLOR }"></span>中位数
-      </span>
-      <span v-if="indicators.length > 1" class="hint">次要指标各按自身量纲铺满 · 只比形状</span>
-      <span class="spacer"></span>
-      <span class="hint">悬停或拖动图内任意位置设定观察时点</span>
+    <!-- 标题条在 chart-body 之外：loading 遮罩（.veil）只盖图，不盖标题 -->
+    <header v-if="title" class="chart-head" :class="{ primary: tone === 'primary' }">
+      <span class="ttl">{{ title }}</span>
+      <span v-if="caption" class="cap">{{ caption }}</span>
+    </header>
+    <div class="chart-body">
+      <div ref="el" class="chart"></div>
+      <div v-if="loading" class="veil">计算中…</div>
+      <div v-if="indicators.length && indicators[0].error" class="veil err">
+        {{ indicators[0].error }}
+      </div>
+      <div class="legend">
+        <span class="item">
+          <span class="bar solid" :style="{ background: '#93a8bd' }"></span>收盘点位
+        </span>
+        <span v-for="(ind, i) in indicators" :key="ind.expression" class="item">
+          <span
+            class="bar"
+            :class="i === 0 ? 'solid thick' : i === 1 ? 'dashed' : 'dotted'"
+            :style="i === 0 ? { background: PRIMARY_COLOR } : { borderTopColor: ['#eef4fb', '#57a7ff', '#b98cff', '#4ec9b0'][i % 4] }"
+          ></span>
+          {{ labels[ind.expression] || ind.expression }}
+        </span>
+        <span v-for="e in legendEdges" :key="e.label" class="item">
+          <span class="bar wide" :class="{ grad: e.dash === 'dashed' }" :style="swatchStyle(e)"></span>
+          {{ e.label }} 分位
+        </span>
+        <span v-if="indicators[0]?.p50" class="item">
+          <span class="bar wide dotted" :style="{ borderTopColor: MEDIAN_COLOR }"></span>中位数
+        </span>
+        <span v-if="indicators.length > 1" class="hint">次要指标各按自身量纲铺满 · 只比形状</span>
+        <span class="spacer"></span>
+        <span class="hint">悬停或拖动图内任意位置设定观察时点</span>
+      </div>
     </div>
   </div>
 </template>
@@ -583,6 +597,47 @@ watch(
 <style scoped>
 .chart-wrap {
   position: relative;
+}
+
+/* veil/legend 的锚定面：从 chart-wrap 挪到 chart-body，几何关系与标题条加入前一致 */
+.chart-body {
+  position: relative;
+}
+
+.chart-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 2px 8px;
+}
+
+.chart-head .ttl {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* 角色色标点：琥珀=首屏结论，灰=深入工作台；色弱/灰度下靠位置+文案仍可辨 */
+.chart-head .ttl::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--muted-2);
+  flex: none;
+}
+
+.chart-head.primary .ttl::before {
+  background: var(--accent);
+}
+
+.chart-head .cap {
+  color: var(--muted-2);
+  font-size: 11.5px;
 }
 
 .chart {
