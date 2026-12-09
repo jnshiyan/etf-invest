@@ -2,6 +2,8 @@
 #   docker compose up -d --build
 #   docker compose run --rm seed          # 首次灌数据（约 2~4 分钟，需要出网）
 #   docker compose logs -f web
+name: etf-invest
+
 services:
   web:
     build: .
