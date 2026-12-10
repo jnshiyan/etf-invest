@@ -5,6 +5,7 @@ import os
 import threading
 import time
 from typing import Any
+from urllib.parse import unquote
 
 import pandas as pd
 from fastapi import Body, FastAPI, HTTPException, Query, Request
@@ -376,10 +377,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         def spa(full_path: str):  # noqa: ANN202
             if full_path.startswith("api/"):
                 raise HTTPException(404, "not found")
-            # 反斜杠 / Windows 盘符路径（如 C:\Windows\win.ini）在 POSIX 上不算绝对路径，
-            # 下面的 resolve() 比较挡不住，先显式拒绝
-            if "\\" in full_path or (
-                len(full_path) >= 2 and full_path[1] == ":" and full_path[0].isalpha()
+            # 反斜杠 / Windows 盘符路径（如 C:\Windows\win.ini、..\、未解码的 %5C）在 POSIX 上
+            # 不算绝对路径，下面的 resolve() 比较挡不住，先显式拒绝。新版 starlette 会把 %5C
+            # 解码成 \（Linux 下退化为静态目录内的普通文件名，SPA 兜底会错发 200），所以解码
+            # 前后各查一次；旧版 ASGI 不反转义 scope["path"]，靠前一查兜住。
+            if (
+                "\\" in full_path
+                or "\\" in unquote(full_path)
+                or (len(full_path) >= 2 and full_path[1] == ":" and full_path[0].isalpha())
             ):
                 raise HTTPException(404, "not found")
             # 只允许落在静态目录内：resolve() 之后再比较，挡住 ../ 与 C:\... 这类绝对路径
