@@ -6,12 +6,14 @@ const props = defineProps<{
   items: IndexItem[]
   selected: string | null
   catalog: Catalog | null
+  theme?: 'dark' | 'light'
 }>()
 
 const emit = defineEmits<{
   (e: 'select', code: string): void
   (e: 'refresh'): void
   (e: 'added', code: string): void
+  (e: 'toggle-theme'): void
 }>()
 
 const query = ref('')
@@ -77,10 +79,18 @@ watch(
   <aside class="sidebar">
     <div class="brand">
       <div class="mark">◎</div>
-      <div>
+      <div class="brand-text">
         <div class="title">指数估值工作台</div>
         <div class="tiny muted">自由表达式 · 任意时点分位</div>
       </div>
+      <button
+        class="theme-toggle"
+        :title="theme === 'light' ? '切到暗色' : '切到亮色'"
+        :aria-label="theme === 'light' ? '切到暗色' : '切到亮色'"
+        @click="emit('toggle-theme')"
+      >
+        {{ theme === 'light' ? '◑' : '◐' }}
+      </button>
     </div>
 
     <div class="search">
@@ -151,9 +161,13 @@ watch(
 
 .brand {
   display: flex;
-  gap: 10px;
+  gap: 9px;
   align-items: center;
-  padding: 18px 16px 12px;
+  padding: 14px 12px 10px 14px;
+}
+.brand-text {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .mark {
@@ -168,8 +182,10 @@ watch(
 }
 
 .title {
+  font-size: var(--fs-title);
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
+  line-height: 1.25;
 }
 
 .search {

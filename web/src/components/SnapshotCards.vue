@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 首屏三格：当前值 / 近 N 年百分位 / 成立以来百分位。
+ * 首屏指标带：当前值 / 近 N 年百分位 / 成立以来百分位，三段并排、同一条基线上。
  *
- * 每个百分位下面画一条 0~100 的细条，用五档色标出当前位置，
- * 「偏高还是偏低」一眼可见，不必先读数字再换算。
+ * 原来是三张各自描边的卡片——三块同样的边框把一屏切得很碎，读起来像三个独立页面。
+ * 现在合成一条带：一面板、竖线分隔、数字对齐；百分位下面是 0~100 的语义尺
+ * （左便宜→右贵）+ 当前位指针，先看位置再看数字。
  */
 import { computed } from 'vue'
 import { fmt, type Overview } from '../api'
@@ -65,25 +66,25 @@ function zoneText(pct?: number): string {
 </script>
 
 <template>
-  <section class="cards">
-    <div class="card value">
+  <section class="band">
+    <div class="cell value">
       <div class="label">{{ view?.label || '当前值' }}</div>
-      <div v-if="loading && !view" class="big muted">计算中…</div>
+      <div v-if="loading && !view" class="hero muted">计算中…</div>
       <template v-else-if="view">
-        <div class="big num">{{ fmt(view.value) }}</div>
-        <div class="tiny muted">
+        <div class="hero num">{{ fmt(view.value) }}</div>
+        <div class="sub">
           更新至 <span class="num">{{ view.lastDate }}</span>
           <span v-if="view.staleDays !== null && view.staleDays !== undefined && view.staleDays > 2" class="warn">
-            · 估值锚点 {{ view.valuationLastDate }}（{{ view.staleDays }} 天前）
+            · 锚点 {{ view.valuationLastDate }}（{{ view.staleDays }} 天前）
           </span>
         </div>
       </template>
-      <div v-else class="tiny muted">该口径暂无数据</div>
+      <div v-else class="sub">该口径暂无数据</div>
     </div>
 
-    <div class="card">
+    <div class="cell pct">
       <div class="label">近{{ view?.windowLabel || '5 年' }}百分位</div>
-      <div v-if="view" class="big num" :class="zoneClass(view.pctWindow)">
+      <div v-if="view" class="mid num" :class="zoneClass(view.pctWindow)">
         {{ pctText(view.pctWindow) }}
         <span class="zone">{{ zoneText(view.pctWindow) }}</span>
       </div>
@@ -91,15 +92,13 @@ function zoneText(pct?: number): string {
         <i v-for="t in [20, 40, 60, 80]" :key="t" class="tick" :style="{ left: `${t}%` }"></i>
         <b v-if="view.pctWindow !== undefined" class="marker" :style="{ left: `${(view.pctWindow ?? 0) * 100}%` }"></b>
       </div>
-      <div v-if="view" class="tiny muted-2">
-        {{ view.errorW || `样本 ${view.days} 日 · 自 ${view.windowStart}` }}
-      </div>
-      <div v-else class="tiny muted">—</div>
+      <div v-if="view" class="sub">{{ view.errorW || `样本 ${view.days} 日 · 自 ${view.windowStart}` }}</div>
+      <div v-else class="sub">—</div>
     </div>
 
-    <div class="card">
+    <div class="cell pct">
       <div class="label">成立以来百分位</div>
-      <div v-if="view" class="big num" :class="zoneClass(view.pctAll)">
+      <div v-if="view" class="mid num" :class="zoneClass(view.pctAll)">
         {{ pctText(view.pctAll) }}
         <span class="zone">{{ zoneText(view.pctAll) }}</span>
       </div>
@@ -107,81 +106,96 @@ function zoneText(pct?: number): string {
         <i v-for="t in [20, 40, 60, 80]" :key="t" class="tick" :style="{ left: `${t}%` }"></i>
         <b v-if="view.pctAll !== undefined" class="marker" :style="{ left: `${(view.pctAll ?? 0) * 100}%` }"></b>
       </div>
-      <div v-if="view" class="tiny muted-2">
-        {{ view.errorA || (view.allStart ? `样本 ${view.allDays} 日 · 自 ${view.allStart}` : '全历史样本') }}
-      </div>
-      <div v-else class="tiny muted">—</div>
+      <div v-if="view" class="sub">{{ view.errorA || (view.allStart ? `样本 ${view.allDays} 日 · 自 ${view.allStart}` : '全历史样本') }}</div>
+      <div v-else class="sub">—</div>
     </div>
   </section>
 </template>
 
 <style scoped>
-.cards {
+/* 一条带，不是三张卡：一面板 + 竖线分隔 + 同一基线 */
+.band {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-@media (max-width: 900px) {
-  .cards {
-    grid-template-columns: 1fr;
-  }
-}
-
-.card {
+  grid-template-columns: 0.95fr 1.25fr 1.25fr;
   background: var(--bg-panel);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 11px 13px 12px;
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.cell {
+  padding: 9px 14px 10px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
 }
 
-.label {
-  font-size: 11.5px;
-  color: var(--muted-2);
-  letter-spacing: 0.02em;
+.cell + .cell {
+  border-left: 1px solid var(--line-soft);
 }
 
-.big {
-  font-size: 26px;
-  line-height: 1.15;
+.label {
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero {
+  font-size: var(--fs-hero);
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.mid {
+  font-size: var(--fs-title);
+  line-height: 1.2;
   font-weight: 600;
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 7px;
 }
 
-.big .zone {
-  font-size: 11.5px;
+.mid .zone {
+  font-size: var(--fs-micro);
   font-weight: 500;
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: 3px;
   border: 1px solid currentColor;
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
-.big.z1,
-.big.z2 {
+.mid.z1,
+.mid.z2 {
   color: var(--cheap);
 }
 
-.big.z3 {
+.mid.z3 {
   color: var(--text);
 }
 
-.big.z4,
-.big.z5 {
+.mid.z4,
+.mid.z5 {
   color: var(--rich);
 }
 
+.sub {
+  font-size: var(--fs-micro);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 语义尺：左便宜（蓝绿）→ 中中性 → 右贵（暖红），不做彩虹分段 */
 .track {
   position: relative;
-  height: 6px;
+  height: 5px;
   border-radius: 3px;
-  /* 一档到底的语义尺：左便宜（蓝绿）→ 中中性 → 右贵（暖红），不做彩虹分段 */
+  margin: 3px 0 1px;
   background: linear-gradient(
     90deg,
     var(--cheap) 0%,
@@ -190,8 +204,7 @@ function zoneText(pct?: number): string {
     color-mix(in srgb, var(--rich) 55%, var(--line-strong)) 78%,
     var(--rich) 100%
   );
-  opacity: 0.75;
-  margin: 4px 0 2px;
+  opacity: 0.8;
 }
 
 .track .tick {
@@ -199,10 +212,10 @@ function zoneText(pct?: number): string {
   top: 0;
   bottom: 0;
   width: 1px;
-  background: rgba(8, 11, 15, 0.55);
+  background: color-mix(in srgb, var(--bg-panel) 65%, transparent);
 }
 
-/* 当前位指针：色带是"尺"，这条白线是"你在哪"，没有它就是装饰 */
+/* 当前位指针：色带是"尺"，这条线是"你在哪"；没有它色带只是装饰 */
 .track .marker {
   position: absolute;
   top: -3px;
@@ -216,9 +229,5 @@ function zoneText(pct?: number): string {
 
 .warn {
   color: var(--warn);
-}
-
-.muted-2 {
-  color: var(--muted-2);
 }
 </style>

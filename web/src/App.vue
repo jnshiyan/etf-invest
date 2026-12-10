@@ -9,6 +9,25 @@ const catalog = ref<Catalog | null>(null)
 const selected = ref<string | null>(null)
 const error = ref('')
 const booting = ref(true)
+const theme = ref<'dark' | 'light'>('dark')
+
+/** 主题：存 localStorage，切的时候派事件——canvas 里的图表要自己重画。 */
+function applyTheme(next: 'dark' | 'light') {
+  theme.value = next
+  document.documentElement.dataset.theme = next
+  localStorage.setItem('etfinvest:theme', next)
+  window.dispatchEvent(new Event('etfinvest:theme'))
+}
+
+function toggleTheme() {
+  applyTheme(theme.value === 'dark' ? 'light' : 'dark')
+}
+
+function bootTheme() {
+  const saved = localStorage.getItem('etfinvest:theme')
+  const prefersLight = window.matchMedia?.('(prefers-color-scheme: light)').matches
+  applyTheme(saved === 'light' || (!saved && !!prefersLight) ? 'light' : 'dark')
+}
 
 async function loadIndices() {
   try {
@@ -34,7 +53,10 @@ async function boot() {
   }
 }
 
-onMounted(boot)
+onMounted(() => {
+  bootTheme()
+  boot()
+})
 
 function select(code: string) {
   selected.value = code
@@ -59,6 +81,8 @@ onBeforeUnmount(() => {
       @select="select"
       @refresh="loadIndices"
       @added="onAdded"
+      :theme="theme"
+      @toggle-theme="toggleTheme"
     />
     <main class="main">
       <div v-if="error" class="banner">{{ error }}</div>

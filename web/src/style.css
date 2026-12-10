@@ -1,30 +1,40 @@
 :root {
-  /* ── 中性梯：单一色相（214°），只靠亮度分级，不再随手挑灰蓝 ──────────────
-     暗端三档承担"画布 < 面板 < 抬升层"，亮端三档承担"正文 / 次要 / 最弱标签"。
-     所有档位的对底比值都是算过的（画布 #080b0f）：正文 14.6:1、次要 8.4:1、
-     最弱标签 4.9:1（11px 文字的下限 4.5:1，旧值 #5d6b7a 只有 3.5:1，等于看不清）。 */
+  /* ── 类型刻度：只有 5 档，任何新文字都从这 5 档里挑，别临时写 font-size ────── */
+  --fs-hero: 30px;    /* 单页最大数字：指数点位 / 当前值 */
+  --fs-title: 20px;   /* 区块标题、指数名称 */
+  --fs-body: 13px;    /* 正文、列表主行 */
+  --fs-small: 12px;   /* 次要说明、卡片副行 */
+  --fs-micro: 11px;   /* 单位、脚注（只用于 >=4.5:1 的颜色） */
+
+  /* ── 间距与圆角：4 的倍数，一屏对齐不靠手感 ──────────────────────────── */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --r-sm: 6px;
+  --r-md: 10px;
+
+  /* ── 中性梯（暗）：单一色相 214°，只靠亮度分级 ────────────────────── */
   --bg: #080b0f;
   --bg-panel: #0e1218;
   --bg-raised: #141a22;
   --line: #202934;
   --line-soft: #1a222c;
   --line-strong: #2f3b4a;
-  --text: #dae0e7;
-  --text-2: #a0acba;
-  --text-3: #7b8ca0;
+  --text: #dae0e7;      /* 14.8:1 */
+  --text-2: #a0acba;    /* 8.6:1 */
+  --text-3: #7b8ca0;    /* 5.7:1 —— 11px 文字的下限 */
 
-  /* 兼容旧变量名：组件里已有大量 --muted / --muted-2 引用 */
   --muted: var(--text-2);
   --muted-2: var(--text-3);
 
-  /* ── 强调色：琥珀。估值本身没有方向，暖色只用来指"这里要你注意" ────── */
+  /* ── 强调：琥珀，只指"需要你注意这里" ─────────────────────────────── */
   --accent: #e8b169;
   --accent-strong: #f4cb8d;
   --accent-dim: rgba(232, 177, 105, 0.14);
   --accent-line: rgba(232, 177, 105, 0.45);
 
-  /* ── 语义色：只给「便宜 / 贵」两个结论。蓝绿 vs 暖红，红绿色盲也分得开，
-        且两者亮度差约 4:1（灰度下仍可分）——旧配色是纯红纯绿，色盲眼里一模一样。 */
+  /* ── 语义：便宜（蓝绿）/ 贵（暖红），色盲可分、灰度有亮度差 ────────── */
   --cheap: #3fd0b0;
   --cheap-dim: rgba(63, 208, 176, 0.14);
   --rich: #f2775c;
@@ -32,7 +42,7 @@
   --warn: #f0c05a;
   --info: #6ab7ff;
 
-  /* ── 图表：与语义色刻意错开，免得"线是绿色 = 便宜"这种误读 ────────── */
+  /* ── 图表：与语义色刻意错开 ──────────────────────────────────────── */
   --chart-main: var(--accent);
   --chart-2: var(--info);
   --chart-3: #c792ea;
@@ -40,9 +50,43 @@
   --chart-median: #dbe4ee;
   --price: #9fb0c0;
 
-  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Menlo, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Menlo, monospace;
+}
+
+/* ── 亮色主题：同一套 token，只换取值。所有对底比值都按白底重算过 ──────
+   正文 16.4:1 / 次要 6.4:1 / 最弱 4.7:1 / 强调 4.7:1 / 便宜 5.3:1 / 贵 5.3:1。
+   琥珀在暗底靠"亮"，在白底必须靠"深"，所以 accent 换成一档赭石色。 */
+:root[data-theme="light"] {
+  --bg: #fafbfc;
+  --bg-panel: #ffffff;
+  --bg-raised: #f1f3f6;
+  --line: #e4e8ed;
+  --line-soft: #eef1f4;
+  --line-strong: #ccd4dd;
+  --text: #1b2027;
+  --text-2: #556070;
+  --text-3: #66707d;
+
+  --accent: #a8641a;
+  --accent-strong: #8b5312;
+  --accent-dim: rgba(168, 100, 26, 0.10);
+  --accent-line: rgba(168, 100, 26, 0.35);
+
+  --cheap: #0d7a63;
+  --cheap-dim: rgba(13, 122, 99, 0.12);
+  --rich: #bf3f2a;
+  --rich-dim: rgba(191, 63, 42, 0.12);
+  --warn: #96640a;
+  --info: #1f68ad;
+
+  --chart-main: var(--accent);
+  --chart-2: var(--info);
+  --chart-3: #7a4fbd;
+  --chart-guide: #6b7684;
+  --chart-median: #46525f;
+  --price: #6b7684;
 }
 
 * {
@@ -60,7 +104,9 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -163,3 +209,19 @@ select:focus {
    · 语义只留两个：--cheap 蓝绿 / --rich 暖红（对角线可读、色盲可分、灰度也有亮度差）。
    · 图表的线色来自 --chart-*，与语义色刻意错开，避免"绿线=便宜"的误读。
    · 任何新颜色先问：它属于哪一档？答不出来就别加。 */
+
+/* 主题切换：一个图标按钮，不占版面 */
+.theme-toggle {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  padding: 2px 6px;
+  line-height: 1;
+  font-size: 14px;
+  cursor: pointer;
+}
+.theme-toggle:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+}

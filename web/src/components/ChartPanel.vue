@@ -61,18 +61,50 @@ function token(name: string, fallback: string): string {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
   return v || fallback
 }
-const PRIMARY_COLOR = token('--chart-main', '#e8b169')
-const PRIMARY_GLOW = 'rgba(232, 177, 105, 0.30)'
-const SECONDARY_COLORS = [token('--chart-2', '#6ab7ff'), token('--chart-3', '#c792ea')]
-const EDGE_COLOR = token('--chart-guide', '#7b8ca0')
-const MEDIAN_COLOR = token('--chart-median', '#dbe4ee')
-const PRICE_COLOR = token('--price', '#9fb0c0')
+let PRIMARY_COLOR = token('--chart-main', '#e8b169')
+let PRIMARY_GLOW = 'rgba(232, 177, 105, 0.30)'
+let SECONDARY_COLORS = [token('--chart-2', '#6ab7ff'), token('--chart-3', '#c792ea')]
+let EDGE_COLOR = token('--chart-guide', '#7b8ca0')
+let MEDIAN_COLOR = token('--chart-median', '#dbe4ee')
+let PRICE_COLOR = token('--price', '#9fb0c0')
 const ZONE_BAND = '#5c7899'
 
 // 图表 chrome（轴、网格、滑块）同样取 token，别再各处手写灰蓝
-const AXIS_LINE = token('--line-strong', '#2f3b4a')
-const AXIS_LABEL = token('--text-2', '#a0acba')
-const AXIS_LABEL_DIM = token('--text-3', '#7b8ca0')
+let AXIS_LINE = token('--line-strong', '#2f3b4a')
+let AXIS_LABEL = token('--text-2', '#a0acba')
+let AXIS_LABEL_DIM = token('--text-3', '#7b8ca0')
+
+/** 主题切换后重取一遍 token：图表画在 canvas 上，拿不到 CSS 的自动继承。 */
+function refreshPalette() {
+  PRIMARY_COLOR = token('--chart-main', '#e8b169')
+  SECONDARY_COLORS = [token('--chart-2', '#6ab7ff'), token('--chart-3', '#c792ea')]
+  EDGE_COLOR = token('--chart-guide', '#7b8ca0')
+  MEDIAN_COLOR = token('--chart-median', '#dbe4ee')
+  PRICE_COLOR = token('--price', '#9fb0c0')
+  AXIS_LINE = token('--line-strong', '#2f3b4a')
+  AXIS_LABEL = token('--text-2', '#a0acba')
+  AXIS_LABEL_DIM = token('--text-3', '#7b8ca0')
+}
+
+/** tooltip / 十字线 / 说明文字也走 token，否则亮色主题下仍是暗色底。 */
+let CHROME = {
+  panel: token('--bg-panel', '#0e1218'),
+  line: token('--line', '#202934'),
+  lineStrong: token('--line-strong', '#2f3b4a'),
+  text: token('--text', '#dae0e7'),
+  info: token('--info', '#6ab7ff'),
+  accent: token('--accent', '#e8b169'),
+}
+function refreshChrome() {
+  CHROME = {
+    panel: token('--bg-panel', '#0e1218'),
+    line: token('--line', '#202934'),
+    lineStrong: token('--line-strong', '#2f3b4a'),
+    text: token('--text', '#dae0e7'),
+    info: token('--info', '#6ab7ff'),
+    accent: token('--accent', '#e8b169'),
+  }
+}
 
 /** 带区 / 边界 / 中位数的口径结构：五档与三档都归一成这一种形状。 */
 type ZoneSpec = {
@@ -255,7 +287,7 @@ function cursorMark() {
     symbol: ['none', 'none'],
     silent: true,
     animation: false,
-    lineStyle: { color: '#7fb4ff', width: 1.1, type: 'dashed', opacity: 0.9 },
+    lineStyle: { color: CHROME.info, width: 1.1, type: 'dashed', opacity: 0.9 },
     label: { show: false },
     data: [{ xAxis: props.cursorDate }],
   }
@@ -285,6 +317,8 @@ const headNow = computed(() => {
 })
 
 function buildOption(): echarts.EChartsOption {
+  refreshPalette()
+  refreshChrome()
   const indSeriesCount = props.indicators.length
   const first = props.indicators[0]
   const spec = zoneSpecOf(first)
@@ -541,17 +575,17 @@ function buildOption(): echarts.EChartsOption {
         crossStyle: { color: AXIS_LABEL_DIM, type: 'solid' },
         label: { show: false },
       },
-      backgroundColor: 'rgba(15,21,29,0.97)',
-      borderColor: '#3b4c61',
+      backgroundColor: CHROME.panel,
+      borderColor: CHROME.lineStrong,
       borderWidth: 1,
       padding: [8, 10],
-      textStyle: { color: '#e9eff6', fontSize: 12 },
+      textStyle: { color: CHROME.text, fontSize: 12 },
       formatter: (params: any) => {
         const list = (Array.isArray(params) ? params : [params]).filter(
           (p: any) => !String(p.seriesName).startsWith('__zone'),
         )
         if (!list.length) return ''
-        const head = `<div style="color:#8494a5;margin-bottom:6px;font-family:ui-monospace,monospace">${list[0].axisValue}</div>`
+        const head = `<div style="color:${AXIS_LABEL_DIM};margin-bottom:6px;font-family:ui-monospace,monospace">${list[0].axisValue}</div>`
         const rows = list.map((p: any) => {
           const isEdge = String(p.seriesName).includes('分位') || p.seriesName === '中位数'
           const v = p.value
@@ -606,11 +640,11 @@ function buildOption(): echarts.EChartsOption {
         // 主估值轴刻度染琥珀弱化色：轴标签与线同色，比任何图例都直观
         axisLabel: {
           fontSize: indSeriesCount ? 10 : 10.5,
-          color: '#d9a95f',
+          color: CHROME.accent,
           margin: 8,
           formatter: (v: number) => fmt(v, 1),
         },
-        splitLine: { lineStyle: { color: 'rgba(36,48,64,0.55)' } },
+        splitLine: { lineStyle: { color: CHROME.line } },
         splitNumber: 4,
         axisPointer: { show: true, label: { show: false } },
       },
@@ -739,6 +773,11 @@ function attach() {
   ;(window as any).__etfChart = chart
 }
 
+// 主题切换：canvas 拿不到 CSS 继承，必须整份重画
+function onThemeChange() {
+  apply()
+}
+
 onMounted(() => {
   if (!el.value) return
   chart = echarts.init(el.value, undefined, { renderer: 'canvas' })
@@ -746,9 +785,11 @@ onMounted(() => {
   attach()
   observer = new ResizeObserver(() => chart?.resize())
   observer.observe(el.value)
+  window.addEventListener('etfinvest:theme', onThemeChange)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('etfinvest:theme', onThemeChange)
   observer?.disconnect()
   chart?.dispose()
   chart = null

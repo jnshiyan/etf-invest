@@ -581,14 +581,14 @@ const coverage = computed(() => {
 .detail {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   max-width: 1220px;
 }
 
 .head {
   display: flex;
   align-items: flex-start;
-  gap: 20px;
+  gap: 16px;
   flex-wrap: wrap;
 }
 
@@ -613,9 +613,10 @@ const coverage = computed(() => {
 
 .title h1 {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--fs-title);
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
+  line-height: 1.25;
 }
 
 .sub {
@@ -638,8 +639,10 @@ const coverage = computed(() => {
 }
 
 .price {
-  font-size: 24px;
-  line-height: 1.1;
+  font-size: var(--fs-hero);
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 
 .actions {
