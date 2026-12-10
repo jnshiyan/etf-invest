@@ -165,7 +165,7 @@ function zoneText(pct?: number): string {
 
 .big.z1,
 .big.z2 {
-  color: #4ec08a;
+  color: var(--cheap);
 }
 
 .big.z3 {
@@ -174,7 +174,7 @@ function zoneText(pct?: number): string {
 
 .big.z4,
 .big.z5 {
-  color: #e2705f;
+  color: var(--rich);
 }
 
 .track {
@@ -200,7 +200,7 @@ function zoneText(pct?: number): string {
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: 2px;
-  background: #cfe0ee;
+  background: var(--chart-median);
   opacity: 0;
 }
 
@@ -213,7 +213,7 @@ function zoneText(pct?: number): string {
 }
 
 .warn {
-  color: #d9a441;
+  color: var(--warn);
 }
 
 .muted-2 {

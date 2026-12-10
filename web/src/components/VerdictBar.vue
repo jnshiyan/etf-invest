@@ -111,7 +111,7 @@ function toggle(key: string) {
 }
 
 .badge:hover {
-  border-color: #2c3a4b;
+  border-color: var(--line-strong);
 }
 
 .badge .kind {
@@ -124,15 +124,15 @@ function toggle(key: string) {
 }
 
 .badge.cheap .label {
-  color: #4ec08a;
+  color: var(--cheap);
 }
 
 .badge.fair .label {
-  color: #e0a458;
+  color: var(--accent);
 }
 
 .badge.rich .label {
-  color: #e2705f;
+  color: var(--rich);
 }
 
 .badge.unknown .label {
@@ -141,7 +141,7 @@ function toggle(key: string) {
 
 .badge.open {
   background: var(--bg-raised);
-  border-color: #33475e;
+  border-color: var(--accent-line);
 }
 
 .spacer {
@@ -154,11 +154,11 @@ function toggle(key: string) {
 }
 
 .stale.fair {
-  color: #d9a441;
+  color: var(--warn);
 }
 
 .stale.rich {
-  color: #e2705f;
+  color: var(--rich);
 }
 
 .caliber {

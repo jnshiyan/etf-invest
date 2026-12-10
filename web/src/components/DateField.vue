@@ -133,7 +133,7 @@ function onPick(e: Event) {
 }
 
 .datefield.bad {
-  border-color: #c0524a;
+  border-color: var(--rich);
 }
 
 .text {

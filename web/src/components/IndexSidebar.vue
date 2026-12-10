@@ -197,7 +197,7 @@ watch(
 }
 
 .chip.on {
-  border-color: rgba(224, 164, 88, 0.5);
+  border-color: var(--accent-line);
   color: var(--accent);
   background: var(--accent-dim);
 }
@@ -229,7 +229,7 @@ watch(
 
 .row.active {
   background: var(--accent-dim);
-  border-color: rgba(224, 164, 88, 0.35);
+  border-color: rgba(232, 177, 105, 0.35);
 }
 
 .row-name {
@@ -241,7 +241,7 @@ watch(
 }
 
 .row.active .row-name {
-  color: #f6d9ab;
+  color: var(--accent-strong);
 }
 
 .row-meta {
@@ -296,7 +296,7 @@ watch(
 }
 
 .err {
-  color: #ff9d95;
+  color: var(--rich);
   line-height: 1.4;
 }
 

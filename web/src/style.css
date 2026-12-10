@@ -1,18 +1,45 @@
 :root {
-  --bg: #0b0f14;
-  --bg-panel: #111721;
-  --bg-raised: #161e29;
-  --line: #1f2a37;
-  --line-soft: #18212c;
-  --text: #e4ebf2;
-  --muted: #8494a5;
-  --muted-2: #5d6b7a;
-  --accent: #e0a458;
-  --accent-dim: rgba(224, 164, 88, 0.14);
-  --price: #6d7f92;
-  --cursor: #57a7ff;
-  --cheap: #3fb07a;
-  --rich: #e0574f;
+  /* ── 中性梯：单一色相（214°），只靠亮度分级，不再随手挑灰蓝 ──────────────
+     暗端三档承担"画布 < 面板 < 抬升层"，亮端三档承担"正文 / 次要 / 最弱标签"。
+     所有档位的对底比值都是算过的（画布 #080b0f）：正文 14.6:1、次要 8.4:1、
+     最弱标签 4.9:1（11px 文字的下限 4.5:1，旧值 #5d6b7a 只有 3.5:1，等于看不清）。 */
+  --bg: #080b0f;
+  --bg-panel: #0e1218;
+  --bg-raised: #141a22;
+  --line: #202934;
+  --line-soft: #1a222c;
+  --line-strong: #2f3b4a;
+  --text: #dae0e7;
+  --text-2: #a0acba;
+  --text-3: #7b8ca0;
+
+  /* 兼容旧变量名：组件里已有大量 --muted / --muted-2 引用 */
+  --muted: var(--text-2);
+  --muted-2: var(--text-3);
+
+  /* ── 强调色：琥珀。估值本身没有方向，暖色只用来指"这里要你注意" ────── */
+  --accent: #e8b169;
+  --accent-strong: #f4cb8d;
+  --accent-dim: rgba(232, 177, 105, 0.14);
+  --accent-line: rgba(232, 177, 105, 0.45);
+
+  /* ── 语义色：只给「便宜 / 贵」两个结论。蓝绿 vs 暖红，红绿色盲也分得开，
+        且两者亮度差约 4:1（灰度下仍可分）——旧配色是纯红纯绿，色盲眼里一模一样。 */
+  --cheap: #3fd0b0;
+  --cheap-dim: rgba(63, 208, 176, 0.14);
+  --rich: #f2775c;
+  --rich-dim: rgba(242, 119, 92, 0.14);
+  --warn: #f0c05a;
+  --info: #6ab7ff;
+
+  /* ── 图表：与语义色刻意错开，免得"线是绿色 = 便宜"这种误读 ────────── */
+  --chart-main: var(--accent);
+  --chart-2: var(--info);
+  --chart-3: #c792ea;
+  --chart-guide: #7b8ca0;
+  --chart-median: #dbe4ee;
+  --price: #9fb0c0;
+
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Menlo, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -55,8 +82,8 @@ button {
 }
 
 button:hover:not(:disabled) {
-  border-color: #2c3a4b;
-  background: #1a2431;
+  border-color: var(--line-strong);
+  background: var(--bg-raised);
 }
 
 button:disabled {
@@ -66,7 +93,7 @@ button:disabled {
 
 button.primary {
   background: var(--accent-dim);
-  border-color: rgba(224, 164, 88, 0.45);
+  border-color: var(--accent-line);
   color: var(--accent);
 }
 
@@ -95,7 +122,7 @@ select {
 
 input:focus,
 select:focus {
-  border-color: #33475e;
+  border-color: var(--accent-line);
 }
 
 .num {
@@ -123,10 +150,17 @@ select:focus {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1d2733;
+  background: var(--line);
   border-radius: 6px;
   border: 2px solid var(--bg);
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* 设计口径（配色/可读性）：
+   · 中性梯只有一个色相，只改亮度：画布 → 面板 → 抬升层 → 分割线 → 三档文字。
+   · 暖色只有一个来源（--accent 琥珀），只用于"需要你注意这里"，不做装饰。
+   · 语义只留两个：--cheap 蓝绿 / --rich 暖红（对角线可读、色盲可分、灰度也有亮度差）。
+   · 图表的线色来自 --chart-*，与语义色刻意错开，避免"绿线=便宜"的误读。
+   · 任何新颜色先问：它属于哪一档？答不出来就别加。 */

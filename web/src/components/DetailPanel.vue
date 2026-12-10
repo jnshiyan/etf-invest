@@ -649,9 +649,9 @@ const coverage = computed(() => {
 }
 
 .errbox {
-  background: rgba(224, 87, 79, 0.12);
-  border: 1px solid rgba(224, 87, 79, 0.35);
-  color: #ffb3ad;
+  background: var(--rich-dim);
+  border: 1px solid rgba(242, 119, 92, 0.35);
+  color: var(--rich);
   padding: 9px 12px;
   border-radius: 8px;
   font-size: 13px;
@@ -698,7 +698,7 @@ const coverage = computed(() => {
 
 .seg.on {
   color: var(--accent);
-  border-color: rgba(224, 164, 88, 0.4);
+  border-color: rgba(232, 177, 105, 0.4);
   background: var(--accent-dim);
 }
 
@@ -811,7 +811,7 @@ const coverage = computed(() => {
 .deep {
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(17, 23, 33, 0.5);
+  background: rgba(14, 18, 24, 0.6);
   padding: 0;
 }
 

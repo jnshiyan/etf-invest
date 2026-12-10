@@ -179,13 +179,13 @@ async function removeCustom(id: string) {
 
 .chip:hover {
   color: var(--text);
-  border-color: #33475e;
+  border-color: var(--accent-line);
 }
 
 .chip.on {
   background: var(--accent-dim);
-  border-color: rgba(224, 164, 88, 0.5);
-  color: #f0c68a;
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
 }
 
 .chip.add {
@@ -249,7 +249,7 @@ async function removeCustom(id: string) {
 .hint {
   font-family: var(--mono);
   cursor: pointer;
-  border-bottom: 1px dotted #2b3a4b;
+  border-bottom: 1px dotted var(--line-strong);
 }
 
 .hint:hover {
@@ -276,11 +276,11 @@ async function removeCustom(id: string) {
 
 .vars code:hover {
   color: var(--accent);
-  border-color: rgba(224, 164, 88, 0.4);
+  border-color: rgba(232, 177, 105, 0.4);
 }
 
 .err {
-  color: #ff9d95;
+  color: var(--rich);
   margin-top: 6px;
 }
 </style>

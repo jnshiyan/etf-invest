@@ -104,9 +104,9 @@ onBeforeUnmount(() => {
 }
 
 .banner {
-  background: rgba(224, 87, 79, 0.12);
-  border: 1px solid rgba(224, 87, 79, 0.35);
-  color: #ffb3ad;
+  background: var(--rich-dim);
+  border: 1px solid rgba(242, 119, 92, 0.35);
+  color: var(--rich);
   padding: 10px 12px;
   border-radius: 8px;
   margin-bottom: 16px;

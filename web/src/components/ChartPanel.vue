@@ -51,20 +51,28 @@ const el = ref<HTMLDivElement | null>(null)
 let chart: echarts.ECharts | null = null
 let observer: ResizeObserver | null = null
 
-// ---------- 色板（暗底专用；亮度 lum = 0.299R+0.587G+0.114B，0–255） ----------
-// 产品只有暗色主题（style.css --bg=#0b0f14，lum≈10）。这里的两条硬约束：
-//   ① 每条线对画布的对度 ≥ 7:1（WCAG，细线取更严的一档）——旧价线 #455d78 只有 2.8:1，
-//      等于在近黑底上画深蓝，谁看都"瞎"，这是"线看不清"的根因；
-//   ② 主次之间用亮度硬拉开（主线 203 vs 其余 ≤180），次要线之间靠色相 + 线型区分，
-//      不追求两两亮度差——同亮度不同虚线样式在灰度下也能分，同亮度同线型才是真的看不见。
-// 正式口径见项目 skill `viz-chart-readability`：先给身份线索，再谈配色。
-const PRIMARY_COLOR = '#ffc46b' // 主线琥珀 lum 203（对底 12.2:1）：全图唯一暖色，粗实线
-const PRIMARY_GLOW = 'rgba(255,196,107,0.30)'
-const SECONDARY_COLORS = ['#56b4e9', '#c792ea'] // 天蓝 lum 158（8.3:1）虚线 / 淡紫 lum 172（8.0:1）点线
-const EDGE_COLOR = '#9fb2c6' // 分位边界 lum 174（7.9:1）：中性蓝灰长虚线，是"刻度尺"不是"信号灯"
-const MEDIAN_COLOR = '#dbe4ee' // 中位数 lum 228（14.0:1）：最亮的点线，靠线型而不是亮度抢戏
-const PRICE_COLOR = '#a8b6c4' // 收盘点位 lum 180（8.4:1）：中性灰蓝细实线，靠"细+灰"退到背景层
+// ---------- 色板：单一来源 = style.css 的设计 token（画布/语义/图表三组） ----------
+// 图表的线色不再自己另起一套：主线=强调色、次要线=信息蓝/淡紫、刻度线=中性梯。
+// 语义色（便宜/贵）刻意不参与画线，避免"这条线是绿色所以便宜"的误读。
+// 对底比值由 style.css 里算好（画布 #080b0f）：主线 10.1:1、蓝 9.1:1、紫 8.0:1、
+// 刻度 4.9:1、中位数 14.0:1 —— 细线一律 ≥ 7:1，只有虚线刻度尺允许 4.9:1。
+function token(name: string, fallback: string): string {
+  if (typeof window === 'undefined') return fallback
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return v || fallback
+}
+const PRIMARY_COLOR = token('--chart-main', '#e8b169')
+const PRIMARY_GLOW = 'rgba(232, 177, 105, 0.30)'
+const SECONDARY_COLORS = [token('--chart-2', '#6ab7ff'), token('--chart-3', '#c792ea')]
+const EDGE_COLOR = token('--chart-guide', '#7b8ca0')
+const MEDIAN_COLOR = token('--chart-median', '#dbe4ee')
+const PRICE_COLOR = token('--price', '#9fb0c0')
 const ZONE_BAND = '#5c7899'
+
+// 图表 chrome（轴、网格、滑块）同样取 token，别再各处手写灰蓝
+const AXIS_LINE = token('--line-strong', '#2f3b4a')
+const AXIS_LABEL = token('--text-2', '#a0acba')
+const AXIS_LABEL_DIM = token('--text-3', '#7b8ca0')
 
 /** 带区 / 边界 / 中位数的口径结构：五档与三档都归一成这一种形状。 */
 type ZoneSpec = {
@@ -489,10 +497,10 @@ function buildOption(): echarts.EChartsOption {
     type: 'category',
     data: props.dates,
     boundaryGap: false,
-    axisLine: { lineStyle: { color: '#33475c' } },
+    axisLine: { lineStyle: { color: AXIS_LINE } },
     axisTick: { show: false },
     axisLabel: {
-      color: '#93a3b3',
+      color: AXIS_LABEL,
       fontSize: 10.5,
       hideOverlap: true,
       formatter: (v: string) => String(v).slice(0, 7),
@@ -512,7 +520,7 @@ function buildOption(): echarts.EChartsOption {
         silent: true,
         style: {
           text: notes.join(' · '),
-          fill: '#8b9bab',
+          fill: AXIS_LABEL,
           fontSize: 10,
         },
         z: 10,
@@ -533,7 +541,7 @@ function buildOption(): echarts.EChartsOption {
           itemHeight: 14,
           itemGap: 12,
           textStyle: { color: '#9fb0c0', fontSize: 11 },
-          inactiveColor: '#56677c',
+          inactiveColor: AXIS_LABEL_DIM,
         }
       : undefined,
     grid: [
@@ -550,8 +558,8 @@ function buildOption(): echarts.EChartsOption {
       trigger: 'axis',
       axisPointer: {
         type: 'cross',
-        lineStyle: { color: '#6b7f95', type: 'solid' },
-        crossStyle: { color: '#6b7f95', type: 'solid' },
+        lineStyle: { color: AXIS_LABEL_DIM, type: 'solid' },
+        crossStyle: { color: AXIS_LABEL_DIM, type: 'solid' },
         label: { show: false },
       },
       backgroundColor: 'rgba(15,21,29,0.97)',
@@ -600,7 +608,7 @@ function buildOption(): echarts.EChartsOption {
         position: 'right',
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: '#93a3b3', fontSize: 10.5 },
+        axisLabel: { color: AXIS_LABEL, fontSize: 10.5 },
         splitLine: { show: false },
         splitNumber: 3,
         axisPointer: { show: false },
@@ -871,7 +879,7 @@ watch(
 }
 
 .veil.err {
-  color: #ffb3ad;
+  color: var(--rich);
   font-size: 13px;
 }
 
