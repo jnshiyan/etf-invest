@@ -46,6 +46,9 @@ git --no-pager log --oneline -1
 cd "$APP_DIR"
 
 say "构建并启动（对外端口 $PUBLISH）"
+# 注入当前提交，/api/health 的 commit 字段用于部署验证（取不到不阻塞部署）
+GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+export GIT_COMMIT
 ETFINVEST_PUBLISH="$PUBLISH" ETFINVEST_TAG="$TAG" $COMPOSE up -d --build
 
 wait_health() {

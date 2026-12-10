@@ -19,9 +19,14 @@ ENV PYTHONUNBUFFERED=1 \
     ETFINVEST_HOST=0.0.0.0 \
     ETFINVEST_PORT=8848
 
+# 当前提交由构建方注入（compose build args / --build-arg）；构建上下文里没有 .git，禁止跑 git 命令
+ARG GIT_COMMIT=unknown
+ENV GIT_COMMIT=${GIT_COMMIT}
+
 WORKDIR /app
 
 COPY pyproject.toml ./
+COPY VERSION ./
 COPY src ./src
 RUN set -eu; \
     if [ -n "${PIP_INDEX_URL}" ]; then \

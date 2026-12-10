@@ -18,6 +18,15 @@ def _repo_root() -> Path:
     return Path.cwd()
 
 
+def read_version() -> str:
+    """仓库根 VERSION 文件内容（如 0.1.0+20261210）；读不到/为空返回 unknown，绝不抛错。"""
+    try:
+        text = (_repo_root() / "VERSION").read_text(encoding="utf-8").strip()
+    except Exception:  # noqa: BLE001 — VERSION 缺失/权限问题都不该影响健康检查
+        return "unknown"
+    return text or "unknown"
+
+
 class Settings:
     def __init__(self) -> None:
         self.root = _repo_root()

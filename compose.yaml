@@ -6,7 +6,10 @@ name: etf-invest
 
 services:
   web:
-    build: .
+    build:
+      context: .
+      args:
+        GIT_COMMIT: "${GIT_COMMIT:-unknown}"
     image: etf-invest:${ETFINVEST_TAG:-test}
     container_name: etf-invest-test
     restart: unless-stopped
@@ -18,7 +21,10 @@ services:
   # 一次性任务：同步 44 个内置指数 + 10Y 国债收益率
   seed:
     image: etf-invest:${ETFINVEST_TAG:-test}
-    build: .
+    build:
+      context: .
+      args:
+        GIT_COMMIT: "${GIT_COMMIT:-unknown}"
     profiles: ["tools"]
     volumes:
       - etf-data:/data
