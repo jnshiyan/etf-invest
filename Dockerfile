@@ -4,6 +4,12 @@
 #
 # 基础镜像可换：测试机（10.20.24.156）没有 Docker Hub 出口，但本地已有 python:3.13-slim；
 # PyPI 也走阿里云镜像（构建机只有 mirrors.aliyun.com 可达）。
+#
+# 分层缓存策略（部署提速，210s -> ≤30s）：
+#   依赖层 = pyproject.toml + 最小占位包 src/etfinvest/__init__.py，只有依赖集合
+#           （pyproject.toml）变化才失效——~3 分钟的依赖下载只发生在依赖变更时；
+#   代码层 = COPY src 后用 --no-deps 补装 etfinvest 本体，改业务代码只重建这一层，
+#           秒级完成、零下载。
 ARG BASE_IMAGE=python:3.13-slim
 FROM ${BASE_IMAGE}
 
@@ -21,14 +27,35 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
+# ---- 依赖层：只随 pyproject.toml 变化而失效 ----
+# 占位包用仓库真实的 src/etfinvest/__init__.py（无第三方 import），让
+# packages.find where=["src"] 可解析；后续 COPY src ./src 会原子覆盖它。
+# 先显式装 setuptools/wheel：--no-build-isolation 需要环境内已有构建后端
+# （Python 3.12+ 官方镜像的 pip 不再自带 setuptools，缺它必失败）。
 COPY pyproject.toml ./
+COPY src/etfinvest/__init__.py src/etfinvest/__init__.py
+RUN set -eu; \
+    if [ -n "${PIP_INDEX_URL}" ]; then \
+        pip install --index-url "${PIP_INDEX_URL}" --trusted-host "${PIP_TRUSTED_HOST}" \
+            setuptools wheel; \
+        pip install --index-url "${PIP_INDEX_URL}" --trusted-host "${PIP_TRUSTED_HOST}" \
+            --no-build-isolation .; \
+    else \
+        pip install setuptools wheel; \
+        pip install --no-build-isolation .; \
+    fi
+
+# ---- 代码层：改 src/**/*.py 只重建这里（--no-deps 保证零下载、不触碰依赖）----
 COPY src ./src
 RUN set -eu; \
     if [ -n "${PIP_INDEX_URL}" ]; then \
-        pip install --index-url "${PIP_INDEX_URL}" --trusted-host "${PIP_TRUSTED_HOST}" .; \
+        pip install --index-url "${PIP_INDEX_URL}" --trusted-host "${PIP_TRUSTED_HOST}" \
+            --no-deps --no-build-isolation .; \
     else \
-        pip install .; \
+        pip install --no-deps --no-build-isolation .; \
     fi
+# 注：pip 对本地目录形式的 requirement 即使同版本也会真实重装（Uninstalling -> installed）；
+# 若未来 pip 行为变化导致同版本跳过，在命令中补 --force-reinstall（仍 --no-deps，零下载不受影响）。
 
 COPY web/dist ./web/dist
 
