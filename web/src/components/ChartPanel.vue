@@ -633,19 +633,26 @@ function buildOption(): echarts.EChartsOption {
       {
         type: 'slider',
         xAxisIndex: [0, 1],
-        height: 18,
-        bottom: 4,
+        height: 14,
+        bottom: 3,
         borderColor: 'transparent',
         backgroundColor: 'transparent',
-        // 选中窗口用强调色低透明度铺底，手柄做实心块：一眼看出"现在看的是哪一段、还能往哪拖"
-        fillerColor: token('--line-strong', '#4d545d'),
-        handleIcon: 'path://M0 0 h6 v23 h-6 z',
-        handleSize: '100%',
-        handleStyle: { color: token('--text-2', '#d2d8de'), borderWidth: 0 },
-        moveHandleStyle: { color: token('--line', '#3a3f46') },
-        moveHandleSize: 4,
-        dataBackground: { lineStyle: { color: token('--line-strong', '#4d545d'), width: 1 }, areaStyle: { color: token('--line', '#3a3f46') } },
-        selectedDataBackground: { lineStyle: { color: AXIS_LABEL_DIM, width: 1 }, areaStyle: { color: token('--line-strong', '#4d545d') } },
+        // 缩放条：淡轨 + 略深的已选区间 + 两头小把手。之前是一块深灰实心条，
+        // 亮色下看着像根滚动条/失效控件。
+        fillerColor: token('--line-soft', '#eef1f4'),
+        handleIcon: 'path://M0 0 h5 v14 h-5 z',
+        handleSize: '90%',
+        handleStyle: { color: token('--text-3', '#4a4a4a'), borderWidth: 0 },
+        moveHandleStyle: { color: token('--line-strong', '#9aa1aa') },
+        moveHandleSize: 3,
+        dataBackground: {
+          lineStyle: { color: token('--line-strong', '#9aa1aa'), width: 1 },
+          areaStyle: { color: token('--line-soft', '#eef1f4') },
+        },
+        selectedDataBackground: {
+          lineStyle: { color: token('--text-3', '#4a4a4a'), width: 1 },
+          areaStyle: { color: token('--line', '#c3c9d1') },
+        },
         textStyle: { color: AXIS_LABEL_DIM, fontSize: 11 },
       },
     ],
