@@ -7,6 +7,26 @@
 
 架构：**一个 Python 进程 + 一个 DuckDB 文件 + 一段内嵌前端**。备份就是复制 `data/market.duckdb`。
 
+## 仓库
+
+| 角色 | 地址 |
+| --- | --- |
+| 交付主库（内网 GitLab） | `http://10.20.24.156/shizm/etf-invest.git` |
+| 公开副本（GitHub） | `https://github.com/jnshiyan/etf-invest.git` |
+
+为什么是两个：LoopForge 平台的 agent 全部跑在 156 的内网沙箱里，那台机器没有外网
+（实测 `curl https://github.com` 返回 000），所以交付链（分支/合并/自动部署）必须走 GitLab。
+GitHub 只是公开副本，由本机定时任务镜像推送：
+
+```bash
+python scripts/mirror-github.py            # 手动同步一次
+python scripts/mirror-github.py --status   # 只看两边差多少
+```
+
+本机已装计划任务 `etf-invest-mirror-github`，每 5 分钟把 GitLab `main` 推到 GitHub `main`，
+日志在 `.mirror/mirror.log`。GitHub 侧被改动过（非快进）时脚本会报错停下，不会强推，
+需要人工判断后加 `--force`。
+
 ## 快速开始
 
 ```bash

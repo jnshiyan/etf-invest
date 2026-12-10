@@ -13,3 +13,4 @@ data/
 
 # 自动上线的状态与日志
 .auto-deploy/
+.mirror/
