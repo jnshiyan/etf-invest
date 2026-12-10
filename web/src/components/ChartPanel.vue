@@ -633,25 +633,26 @@ function buildOption(): echarts.EChartsOption {
       {
         type: 'slider',
         xAxisIndex: [0, 1],
-        height: 14,
-        bottom: 3,
+        height: 12,
+        bottom: 4,
         borderColor: 'transparent',
         backgroundColor: 'transparent',
         // 缩放条：淡轨 + 略深的已选区间 + 两头小把手。之前是一块深灰实心条，
         // 亮色下看着像根滚动条/失效控件。
-        fillerColor: token('--line-soft', '#eef1f4'),
+        fillerColor: 'transparent',
         handleIcon: 'path://M0 0 h5 v14 h-5 z',
         handleSize: '90%',
         handleStyle: { color: token('--text-3', '#4a4a4a'), borderWidth: 0 },
         moveHandleStyle: { color: token('--line-strong', '#9aa1aa') },
         moveHandleSize: 3,
+        // 只留一条淡淡的缩略走势 + 两头把手，不铺色块——铺了就是一根滚动条
         dataBackground: {
           lineStyle: { color: token('--line-strong', '#9aa1aa'), width: 1 },
-          areaStyle: { color: token('--line-soft', '#eef1f4') },
+          areaStyle: { color: 'transparent' },
         },
         selectedDataBackground: {
           lineStyle: { color: token('--text-3', '#4a4a4a'), width: 1 },
-          areaStyle: { color: token('--line', '#c3c9d1') },
+          areaStyle: { color: 'transparent' },
         },
         textStyle: { color: AXIS_LABEL_DIM, fontSize: 11 },
       },
