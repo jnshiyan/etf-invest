@@ -787,32 +787,10 @@ watch(
       <div v-if="indicators.length && indicators[0].error" class="veil err">
         {{ indicators[0].error }}
       </div>
-      <div class="legend">
-        <span class="item">
-          <span class="bar solid" :style="{ background: '#93a8bd' }"></span>收盘点位
-        </span>
-        <span v-for="(ind, i) in indicators" :key="ind.expression" class="item">
-          <span
-            class="bar"
-            :class="i === 0 ? 'solid thick' : i === 1 ? 'dashed' : 'dotted'"
-            :style="i === 0 ? { background: PRIMARY_COLOR } : { borderTopColor: ['#eef4fb', '#57a7ff', '#b98cff', '#4ec9b0'][i % 4] }"
-          ></span>
-          {{ labels[ind.expression] || ind.expression }}
-        </span>
-        <span v-for="e in legendEdges" :key="e.label" class="item">
-          <span class="bar wide" :class="{ grad: e.dash === 'dashed' }" :style="swatchStyle(e)"></span>
-          {{ e.label }} 分位
-        </span>
-        <span v-if="indicators[0]?.p50" class="item">
-          <span class="bar wide dotted" :style="{ borderTopColor: MEDIAN_COLOR }"></span>中位数
-        </span>
-        <span v-if="indicators.length > 1" class="hint">
-          次要指标各按自身量纲铺满 · 只比形状 · 右端彩色刻度就是它自己的量纲
-        </span>
-        <span class="hint">点击图例可隐藏对应线（主线除外）· 悬停高亮</span>
-        <span class="spacer"></span>
-        <span class="hint">悬停或拖动图内任意位置设定观察时点</span>
-      </div>
+      <p class="chart-note">
+        <span v-if="indicators.length > 1">右端彩色刻度是各线自己的量纲 · </span>
+        点击图例可隐藏对应线（主线除外）· 悬停高亮 · 悬停或拖动图内任意位置设定观察时点
+      </p>
     </div>
   </div>
 </template>
@@ -883,14 +861,11 @@ watch(
   font-size: 13px;
 }
 
-.legend {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
+.chart-note {
+  margin: 6px 2px 0;
   font-size: 12px;
-  padding: 6px 2px 0;
-  flex-wrap: wrap;
+  line-height: 1.5;
+  color: var(--text-3);
 }
 
 .spacer {
