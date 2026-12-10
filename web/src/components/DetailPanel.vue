@@ -813,8 +813,8 @@ const coverage = computed(() => {
 
 .deep {
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(14, 18, 24, 0.6);
+  border-radius: var(--r-md);
+  background: var(--bg-panel);
   padding: 0;
 }
 
@@ -849,6 +849,7 @@ const coverage = computed(() => {
 
 .deep > summary:hover {
   color: var(--text);
+  background: var(--bg-raised);
 }
 
 .deep {
