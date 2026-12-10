@@ -69,8 +69,12 @@ function token(name: string, fallback: string): string {
   return v || fallback
 }
 let PRIMARY_COLOR = token('--chart-main', '#ffb52e')
-let PRIMARY_GLOW = 'rgba(232, 177, 105, 0.30)'
-let SECONDARY_COLORS = [token('--chart-2', '#6cc4ff'), token('--chart-3', '#d2a2ff')]
+let PRIMARY_GLOW = 'rgba(255, 65, 54, 0.32)'
+let SECONDARY_COLORS = [
+  token('--chart-2', '#2f9bff'),
+  token('--chart-3', '#bf5af2'),
+  token('--chart-4', '#ff9f0a'),
+]
 let EDGE_COLOR = token('--chart-guide', '#9aa4ae')
 let MEDIAN_COLOR = token('--chart-median', '#ffffff')
 let PRICE_COLOR = token('--price', '#d8dee5')
@@ -83,7 +87,11 @@ let AXIS_LABEL_DIM = token('--text-3', '#a8b0b8')
 /** 主题切换后重取一遍 token：图表画在 canvas 上，拿不到 CSS 的自动继承。 */
 function refreshPalette() {
   PRIMARY_COLOR = token('--chart-main', '#ffb52e')
-  SECONDARY_COLORS = [token('--chart-2', '#6cc4ff'), token('--chart-3', '#d2a2ff')]
+  SECONDARY_COLORS = [
+    token('--chart-2', '#2f9bff'),
+    token('--chart-3', '#bf5af2'),
+    token('--chart-4', '#ff9f0a'),
+  ]
   EDGE_COLOR = token('--chart-guide', '#9aa4ae')
   MEDIAN_COLOR = token('--chart-median', '#ffffff')
   PRICE_COLOR = token('--price', '#d8dee5')
@@ -100,6 +108,8 @@ let CHROME = {
   text: token('--text', '#ffffff'),
   info: token('--info', '#6cc4ff'),
   accent: token('--accent', '#ffb52e'),
+  accentStrong: token('--accent-strong', '#ffc862'),
+  accentDim: token('--accent-dim', 'rgba(255, 181, 46, 0.16)'),
 }
 function refreshChrome() {
   CHROME = {
@@ -109,6 +119,8 @@ function refreshChrome() {
     text: token('--text', '#ffffff'),
     info: token('--info', '#6cc4ff'),
     accent: token('--accent', '#ffb52e'),
+    accentStrong: token('--accent-strong', '#ffc862'),
+    accentDim: token('--accent-dim', 'rgba(255, 181, 46, 0.16)'),
   }
 }
 
@@ -406,7 +418,7 @@ function buildOption(): echarts.EChartsOption {
         showSymbol: false,
         connectNulls: false,
         z: 2,
-        lineStyle: { width: 1.4, color: edgeColorOf(e.key), type: [6, 4] },
+        lineStyle: { width: 1.2, color: edgeColorOf(e.key), type: [6, 4] },
         itemStyle: { color: edgeColorOf(e.key) },
         // 右端不印标签：档位已经在图例和右轴刻度里，再印就会和刻度叠在一起
         labelLayout: { hideOverlap: true },
@@ -566,10 +578,10 @@ function buildOption(): echarts.EChartsOption {
         position: 'right',
         axisLine: { show: false },
         axisTick: { show: false },
-        // 主估值轴刻度染琥珀弱化色：轴标签与线同色，比任何图例都直观
+        // 主估值轴刻度 = 主线色（轴标签与线同色，比图例直观）
         axisLabel: {
           fontSize: indSeriesCount ? 11 : 11.5,
-          color: CHROME.accent,
+          color: PRIMARY_COLOR,
           margin: 8,
           formatter: (v: number) => fmt(v, 1),
         },
@@ -623,11 +635,11 @@ function buildOption(): echarts.EChartsOption {
         borderColor: 'transparent',
         backgroundColor: 'transparent',
         // 选中窗口用强调色低透明度铺底，手柄做实心块：一眼看出"现在看的是哪一段、还能往哪拖"
-        fillerColor: 'rgba(232, 177, 105, 0.16)',
+        fillerColor: CHROME.accentDim,
         handleIcon: 'path://M0 0 h6 v23 h-6 z',
         handleSize: '100%',
-        handleStyle: { color: 'rgba(232, 177, 105, 0.55)', borderWidth: 0 },
-        moveHandleStyle: { color: 'rgba(232, 177, 105, 0.28)' },
+        handleStyle: { color: CHROME.accentStrong, borderWidth: 0 },
+        moveHandleStyle: { color: CHROME.accentDim },
         moveHandleSize: 4,
         dataBackground: { lineStyle: { color: token('--line', '#3a3f46'), width: 1 }, areaStyle: { color: 'rgba(32, 41, 52, 0.9)' } },
         selectedDataBackground: { lineStyle: { color: AXIS_LABEL_DIM, width: 1 }, areaStyle: { color: 'rgba(47, 59, 74, 0.9)' } },

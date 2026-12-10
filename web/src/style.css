@@ -47,9 +47,10 @@
   /* ── 图表：主线白、价格线浅灰、中位数灰、分位边界线直接借红绿语义色 ────
      之前主线用琥珀、次要线用蓝紫，颜色一多就没有重点；现在只有三种语言：
      白（当前值）、灰（参照）、红绿（便宜/贵）。 */
-  --chart-main: #ffffff;  /* 21:1 */
-  --chart-2: #c9d2da;
-  --chart-3: #a8b0b8;
+  --chart-main: #ff4136;  /* 主线=红，看盘软件的常识 */
+  --chart-2: #2f9bff;     /* 次要指标（PB / PS / DIV）各给一个明确的色，别用黑灰 */
+  --chart-3: #bf5af2;
+  --chart-4: #ff9f0a;
   --chart-guide: #9aa4ae; /* 8.3:1 */
   --chart-median: #9aa4ae;
   --price: #b9c2cc;       /* 11.7:1 */
@@ -85,9 +86,10 @@
   --warn: #7a5200;
   --info: #0b5aa8;
 
-  --chart-main: #000000;
-  --chart-2: #333333;
-  --chart-3: #4a4a4a;
+  --chart-main: #d11507;
+  --chart-2: #0b5aa8;
+  --chart-3: #6b21a8;
+  --chart-4: #a34e00;
   --chart-guide: #4a4a4a;
   --chart-median: #4a4a4a;
   --price: #333333;
