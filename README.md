@@ -201,6 +201,8 @@ DuckDB 落在命名卷 `etf-data` 上，端口用 `ETFINVEST_PUBLISH` 改（默�
 `main` 是上线分支：只要 `main` 上有新提交，156 上的 `/etc/cron.d/etf-auto-deploy` 会在一分钟内
 调用 `scripts/auto-deploy.sh` 重建镜像并重启容器（端口 18848）。
 
+部署完成后用 `curl -s http://10.20.24.156:18848/api/health` 检查返回的 `version`（应等于仓库 `VERSION` 文件内容）与 `commit`（应与 main HEAD 前 12 位一致），确认新代码确实已上线。
+
 ```bash
 ./scripts/auto-deploy.sh --status    # 看远端 main / 已部署提交 / 上次失败
 ./scripts/auto-deploy.sh --force     # 忽略状态，强制重新部署当前 origin/main

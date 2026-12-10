@@ -25,6 +25,10 @@ ENV PYTHONUNBUFFERED=1 \
     ETFINVEST_HOST=0.0.0.0 \
     ETFINVEST_PORT=8848
 
+# 当前提交由构建方注入（compose build args / --build-arg）；构建上下文里没有 .git，禁止跑 git 命令
+ARG GIT_COMMIT=unknown
+ENV GIT_COMMIT=${GIT_COMMIT}
+
 WORKDIR /app
 
 # ---- 依赖层：只随 pyproject.toml 变化而失效 ----
@@ -46,6 +50,8 @@ RUN set -eu; \
     fi
 
 # ---- 代码层：改 src/**/*.py 只重建这里（--no-deps 保证零下载、不触碰依赖）----
+# VERSION 放代码层而非依赖层：随发版变化，放依赖层会让每次发版击穿依赖缓存
+COPY VERSION ./
 COPY src ./src
 RUN set -eu; \
     if [ -n "${PIP_INDEX_URL}" ]; then \

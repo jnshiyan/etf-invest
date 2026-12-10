@@ -1,6 +1,7 @@
 """FastAPI 应用：API + 前端静态页同端口。"""
 from __future__ import annotations
 
+import os
 import threading
 import time
 from typing import Any
@@ -12,7 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from ..catalog import BUILTIN_INDICES, normalize_code
-from ..config import Settings
+from ..config import Settings, read_version
 from ..indicators import builtin as builtin_mod
 from ..indicators import expr as ex
 from ..service.series import SeriesService
@@ -110,6 +111,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "db": str(s.settings.db_path),
             "daily_rows": int(n),
             "static": str(s.settings.static_dir) if s.settings.static_dir else None,
+            "version": read_version(),
+            "commit": (os.environ.get("GIT_COMMIT") or "").strip() or "unknown",
         }
 
     @app.get("/api/catalog")

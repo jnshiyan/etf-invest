@@ -91,6 +91,33 @@ def test_health(client):
     assert r.json()["daily_rows"] == 200
 
 
+def test_health_version_from_file(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("ETFINVEST_HOME", str(tmp_path))
+    (tmp_path / "VERSION").write_text("0.1.0+20261210\n", encoding="utf-8")
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    assert r.json()["version"] == "0.1.0+20261210"
+
+
+def test_health_version_missing_returns_unknown(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("ETFINVEST_HOME", str(tmp_path))  # 空目录：没有 VERSION
+    monkeypatch.delenv("GIT_COMMIT", raising=False)
+    r = client.get("/api/health")
+    assert r.status_code == 200  # 缺文件不得改变状态码
+    body = r.json()
+    assert body["version"] == "unknown"
+    assert body["commit"] == "unknown"
+    assert body["daily_rows"] == 200  # 原契约不受影响
+
+
+def test_health_commit_from_env(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("ETFINVEST_HOME", str(tmp_path))
+    monkeypatch.setenv("GIT_COMMIT", "d2022c7abc123")
+    (tmp_path / "VERSION").write_text("0.1.0+20261210\n", encoding="utf-8")
+    body = client.get("/api/health").json()
+    assert body["commit"] == "d2022c7abc123"
+
+
 def test_catalog(client):
     body = client.get("/api/catalog").json()
     assert "pe" in body["variables"]
