@@ -31,7 +31,11 @@ if [ "${1:-}" = "--status" ]; then
   exit 0
 fi
 
-# 同一时间只允许一个部署，避免 cron 叠上去
+# 同一时间只允许一个部署，避免 cron 叠上去；锁超过 60 分钟视为上次部署被强杀留下的僵尸锁
+if [ -d "$LOCK" ] && [ -n "$(find "$LOCK" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then
+  say "清理僵尸部署锁（超过 60 分钟）"
+  rmdir "$LOCK" 2>/dev/null || true
+fi
 if ! mkdir "$LOCK" 2>/dev/null; then
   exit 0
 fi

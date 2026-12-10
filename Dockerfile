@@ -25,10 +25,6 @@ ENV PYTHONUNBUFFERED=1 \
     ETFINVEST_HOST=0.0.0.0 \
     ETFINVEST_PORT=8848
 
-# 当前提交由构建方注入（compose build args / --build-arg）；构建上下文里没有 .git，禁止跑 git 命令
-ARG GIT_COMMIT=unknown
-ENV GIT_COMMIT=${GIT_COMMIT}
-
 WORKDIR /app
 
 # ---- 依赖层：只随 pyproject.toml 变化而失效 ----
@@ -62,6 +58,11 @@ RUN set -eu; \
     fi
 # 注：pip 对本地目录形式的 requirement 即使同版本也会真实重装（Uninstalling -> installed）；
 # 若未来 pip 行为变化导致同版本跳过，在命令中补 --force-reinstall（仍 --no-deps，零下载不受影响）。
+
+# 当前提交由构建方注入（compose build args / --build-arg）；构建上下文里没有 .git，禁止跑 git 命令。
+# 必须放在 pip 层之后：ENV 会改变后续层的缓存键，放前面会让每个提交都让依赖层失效，分层提速就没了。
+ARG GIT_COMMIT=unknown
+ENV GIT_COMMIT=${GIT_COMMIT}
 
 COPY web/dist ./web/dist
 
