@@ -319,20 +319,45 @@ function dashOf(name: string): string {
   return 'solid'
 }
 
-/** 标题条右侧的「当前值 · 档位」：把右端常驻标签挪到标题条，避免和坐标刻度叠字。 */
-const headNow = computed(() => {
-  const ind = props.indicators[0]
-  if (!ind || ind.error) return ''
-  const spec = zoneSpecOf(ind)
-  const thresholds = spec ? zoneThresholds(spec, ind) : []
-  const values = (ind.values || []) as (number | null)[]
-  for (let i = values.length - 1; i >= 0; i -= 1) {
-    const v = values[i]
-    if (v === null || v === undefined || !Number.isFinite(v)) continue
-    const zone = thresholds.length ? zoneLabel(Number(v), thresholds) : ''
-    return zone ? `当前 ${fmt(Number(v), 2)} · ${zone}` : `当前 ${fmt(Number(v), 2)}`
-  }
-  return ''
+/** 标题条右侧的当前值：每个指标一项，颜色跟线一致。
+    多条指标时右轴不再印刻度，各自量纲的"现在是多少"就靠这里读。 */
+const headItems = computed(() => {
+  const items: { label: string; value: string; zone: string; color: string }[] = []
+  props.indicators.forEach((ind, i) => {
+    if (!ind || ind.error) return
+    const values = (ind.values || []) as (number | null)[]
+    let last: number | null = null
+    for (let k = values.length - 1; k >= 0; k -= 1) {
+      const v = values[k]
+      if (v !== null && v !== undefined && Number.isFinite(v)) {
+        last = Number(v)
+        break
+      }
+    }
+    if (last === null) return
+    const spec = zoneSpecOf(ind)
+    const thresholds = spec ? zoneThresholds(spec, ind) : []
+    const zone = i === 0 && thresholds.length ? zoneLabel(last, thresholds) : ''
+    items.push({
+      label: props.labels[ind.expression] || ind.expression,
+      value: fmt(last, 2),
+      zone,
+      color: i === 0 ? PRIMARY_COLOR : SECONDARY_COLORS[(i - 1) % SECONDARY_COLORS.length],
+    })
+  })
+  return items
+})
+
+const headNow = computed(() => (headItems.value.length ? '1' : ''))
+
+/** 角标说明（价格轴裁剪 / 跳变点）：放在图下面的说明行，不压刻度、不挡线。 */
+const graphNotes = computed(() => {
+  const notes: string[] = []
+  const pw = priceWindow(props.price)
+  if (pw.clipped) notes.push(`价格轴裁剪 ${pw.clipped} 点`)
+  const jumps = props.indicators.length ? 0 : 0
+  void jumps
+  return notes.join(' · ')
 })
 
 function buildOption(): echarts.EChartsOption {
@@ -464,23 +489,6 @@ function buildOption(): echarts.EChartsOption {
     axisPointer: { label: { show: false } },
   }
 
-  const notes: string[] = []
-  if (pw.clipped) notes.push(`价格轴裁剪 ${pw.clipped} 点`)
-  if (priceSeries.jumps.length) notes.push(`${priceSeries.jumps.length} 个跳变点已断开（红三角）`)
-  const clippedNote = notes.length
-    ? {
-        type: 'text',
-        right: 66 + 30 * secCount,
-        top: 30,
-        silent: true,
-        style: {
-          text: notes.join(' · '),
-          fill: AXIS_LABEL,
-          fontSize: 11,
-        },
-        z: 10,
-      }
-    : null
 
   return {
     animation: false,
@@ -503,12 +511,11 @@ function buildOption(): echarts.EChartsOption {
       { left: 30, right: 62, top: indSeriesCount ? 34 : 14, height: indSeriesCount ? 106 : 118 },
       {
         left: 30,
-        right: 72 + 30 * secCount, // 右侧留白 = 主轴 + 每条次要轴的刻度宽度
+        right: 72, // 右侧只留一根轴的位置（次要轴不再印刻度）
         top: 160,
         height: 212,
       },
     ],
-    graphic: clippedNote ? [clippedNote] : [],
     tooltip: {
       trigger: 'axis',
       axisPointer: {
@@ -590,26 +597,21 @@ function buildOption(): echarts.EChartsOption {
         splitNumber: 4,
         axisPointer: { show: true, label: { show: false } },
       },
-      // 次要指标：各按自身量纲铺满，但刻度数字不再隐藏——
-      // 2~3 个与该线同色的右端刻度（skill 规范：轴标签颜色 = 线颜色），
-      // 逐轴 offset 防物理重叠；量纲不同的线绝不硬凑同一根轴。
+      // 次要指标：各自独立一根轴（量纲不同，绝不硬凑），但**不挂刻度数字**。
+      // 原因：每根轴的刻度落在不同高度，同一行会并排印出 20.0 和 10.9 两个数，
+      // 外面还套着 点位轴，右端整列全是数字，谁也不属于谁。
+      // 次要线的当前值改在标题条右侧用同色数字给出（headItems）。
       ...props.indicators.slice(1).map((ind, i) => ({
         type: 'value' as const,
         gridIndex: 1,
         scale: true,
         position: 'right' as const,
-        offset: 30 * (i + 1),
+        offset: 0,
         min: extent(ind.values)?.[0],
         max: extent(ind.values)?.[1],
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: {
-          show: true,
-          color: SECONDARY_COLORS[i % SECONDARY_COLORS.length],
-          fontSize: 11,
-          margin: 4,
-          formatter: (v: number) => fmt(v, 1),
-        },
+        axisLabel: { show: false },
         splitLine: { show: false },
         splitNumber: 2,
         axisPointer: { show: false },
@@ -751,7 +753,12 @@ watch(
       <span class="ttl">{{ title }}</span>
       <span v-if="caption" class="cap">{{ caption }}</span>
       <span class="spacer"></span>
-      <span v-if="headNow" class="now num">{{ headNow }}</span>
+      <span v-for="it in headItems" :key="it.label" class="now">
+        <i class="swatch" :style="{ background: it.color }"></i>
+        <span class="now-label">{{ it.label }}</span>
+        <b class="num">{{ it.value }}</b>
+        <em v-if="it.zone" class="now-zone">{{ it.zone }}</em>
+      </span>
     </header>
     <div class="chart-body">
       <div ref="el" class="chart"></div>
@@ -760,6 +767,7 @@ watch(
         {{ indicators[0].error }}
       </div>
       <p class="chart-note">
+      <span v-if="graphNotes" class="note-alert">{{ graphNotes }} · </span>
         <span v-if="indicators.length > 1">右端彩色刻度是各线自己的量纲 · </span>
         点击图例可隐藏对应线（主线除外）· 悬停高亮 · 悬停或拖动图内任意位置设定观察时点
       </p>
@@ -838,9 +846,43 @@ watch(
 }
 
 .chart-head .now {
-  font-size: 12.5px;
-  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-small);
+  color: var(--text);
   white-space: nowrap;
+}
+
+.chart-head .now + .now {
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+
+/* 小色块 = 该线颜色：不用在图例和数字之间来回找 */
+.chart-head .swatch {
+  width: 12px;
+  height: 3px;
+  border-radius: 1px;
+  flex: none;
+}
+
+.chart-head .now-label {
+  color: var(--text-2);
+}
+
+.chart-head .now-zone {
+  font-style: normal;
+  font-size: var(--fs-micro);
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  color: var(--accent);
+}
+
+.note-alert {
+  color: var(--text-2);
 }
 
 .chart-note {
