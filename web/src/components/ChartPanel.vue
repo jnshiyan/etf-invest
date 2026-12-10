@@ -67,7 +67,7 @@ let SECONDARY_COLORS = [token('--chart-2', '#6ab7ff'), token('--chart-3', '#c792
 let EDGE_COLOR = token('--chart-guide', '#7b8ca0')
 let MEDIAN_COLOR = token('--chart-median', '#dbe4ee')
 let PRICE_COLOR = token('--price', '#9fb0c0')
-const ZONE_BAND = '#5c7899'
+let ZONE_BAND = token('--chart-band', 'rgba(92, 120, 153, 0.30)')
 
 // 图表 chrome（轴、网格、滑块）同样取 token，别再各处手写灰蓝
 let AXIS_LINE = token('--line-strong', '#2f3b4a')
@@ -84,6 +84,7 @@ function refreshPalette() {
   AXIS_LINE = token('--line-strong', '#2f3b4a')
   AXIS_LABEL = token('--text-2', '#a0acba')
   AXIS_LABEL_DIM = token('--text-3', '#7b8ca0')
+  ZONE_BAND = token('--chart-band', 'rgba(92, 120, 153, 0.30)')
 }
 
 /** tooltip / 十字线 / 说明文字也走 token，否则亮色主题下仍是暗色底。 */

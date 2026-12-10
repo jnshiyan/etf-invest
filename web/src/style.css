@@ -48,6 +48,7 @@
   --chart-3: #c792ea;
   --chart-guide: #7b8ca0;
   --chart-median: #dbe4ee;
+  --chart-band: rgba(92, 120, 153, 0.30);
   --price: #9fb0c0;
 
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
@@ -86,6 +87,7 @@
   --chart-3: #7a4fbd;
   --chart-guide: #6b7684;
   --chart-median: #46525f;
+  --chart-band: rgba(92, 120, 153, 0.13); /* 白底上同一条带区要淡一档，否则像一层脏污 */
   --price: #6b7684;
 }
 
