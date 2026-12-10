@@ -34,6 +34,11 @@ SRC = "origin"   # 内网 GitLab
 DST = "github"   # 公开副本
 BRANCH = "main"
 
+# 计划任务用 pythonw.exe 起，自己没控制台；此时再 spawn git.exe，Windows 会给每个子进程
+# 新建一个控制台窗口（默认终端是 Windows Terminal，就表现为每隔几分钟弹一个标签页）。
+# CREATE_NO_WINDOW 让它无窗口跑。
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 
 def log(msg: str) -> None:
     LOG_DIR.mkdir(exist_ok=True)
@@ -52,7 +57,16 @@ def git(*args: str, proxy_off: bool = False, check: bool = False) -> subprocess.
     if proxy_off:
         cmd += ["-c", "http.proxy=", "-c", "https.proxy="]
     cmd += list(args)
-    res = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    res = subprocess.run(
+        cmd,
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        stdin=subprocess.DEVNULL,
+        creationflags=NO_WINDOW,
+    )
     if check and res.returncode != 0:
         raise RuntimeError(f"{' '.join(cmd)} 失败：{(res.stderr or res.stdout).strip()[:400]}")
     return res
