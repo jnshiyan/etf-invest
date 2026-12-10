@@ -14,14 +14,14 @@
  *   中性蓝灰 + 琥珀，色盲与灰度安全。
  * - 五档分位 = "一个标尺 + 一个游标"，不是五条同质线：20–40–60–80 之间画带区
  *   （同色相透明度阶梯 0.05/0.10/0.05，总 ≤0.15 盖不住主线），只保留 20%/80% 两条
- *   外档边界线（长虚线，右端 endLabel 直接印档位），40/60 并入带区；中位数保留点线。
+ *   外档边界线（长虚线，档位只在图例里标），40/60 并入带区；中位数保留点线。
  *   三档口径（p30/p70）同规范：一条带区 + 两条边界线。
  * - 图例 = 线的目录：ECharts 原生 legend，icon 用 path:// 画的缩微线型（同色同型
  *   同粗细），点选可隐藏/恢复，hover 高亮对应线、其余降暗；主线钉死不允许关
  *   （主线是读图锚点）。
  * - 多指标各自量纲：次要轴刻度不再隐藏——右端 2~3 个与该线同色的刻度标签，
  *   逐轴 offset 防物理重叠；量纲不同的线绝不硬凑同一根轴。
- * - 数值可追源：hover 十字线 + 每条线右端常驻 endLabel，labelLayout 自动避让。
+ * - 数值可追源：hover 十字线看任意时点，当前值+档位常驻在标题条右侧（不挤占右侧刻度）。
  * - 价格轴按 1%~99% 分位裁剪、跳变点断开（红三角）、观察时点游标：既有正确行为，保持。
  */
 import * as echarts from 'echarts'
@@ -268,6 +268,22 @@ function dashOf(name: string): string {
   return 'solid'
 }
 
+/** 标题条右侧的「当前值 · 档位」：把右端常驻标签挪到标题条，避免和坐标刻度叠字。 */
+const headNow = computed(() => {
+  const ind = props.indicators[0]
+  if (!ind || ind.error) return ''
+  const spec = zoneSpecOf(ind)
+  const thresholds = spec ? zoneThresholds(spec, ind) : []
+  const values = (ind.values || []) as (number | null)[]
+  for (let i = values.length - 1; i >= 0; i -= 1) {
+    const v = values[i]
+    if (v === null || v === undefined || !Number.isFinite(v)) continue
+    const zone = thresholds.length ? zoneLabel(Number(v), thresholds) : ''
+    return zone ? `当前 ${fmt(Number(v), 2)} · ${zone}` : `当前 ${fmt(Number(v), 2)}`
+  }
+  return ''
+})
+
 function buildOption(): echarts.EChartsOption {
   const indSeriesCount = props.indicators.length
   const first = props.indicators[0]
@@ -343,31 +359,7 @@ function buildOption(): echarts.EChartsOption {
       itemStyle: { color },
       emphasis: { focus: 'series', lineStyle: { width: width + 0.8 } },
       blur: { lineStyle: { opacity: 0.2 }, areaStyle: { opacity: 0.03 } },
-      // 右端常驻数值标签：主线 = 值+当前档位，次要 = 名字。labelLayout 防打架。
-      endLabel:
-        i === 0
-          ? {
-              show: true,
-              formatter: (p: any) => {
-                const v = Number(p.value)
-                if (!Number.isFinite(v)) return ''
-                const zone = zoneLabel(v, thresholds)
-                return zone ? `${fmt(v, 2)} · ${zone}` : fmt(v, 2)
-              },
-              color: PRIMARY_COLOR,
-              fontSize: 11,
-              fontWeight: 600,
-              fontFamily: 'ui-monospace, monospace',
-              precision: 8,
-            }
-          : {
-              show: true,
-              formatter: () => name,
-              color,
-              fontSize: 10,
-              precision: 8,
-            },
-      labelLayout: { moveOverlap: 'shiftY', hideOverlap: false },
+      // 右端不再印常驻标签：会顶到右侧坐标刻度。当前值 + 档位放标题条右侧（headNow）。
       areaStyle:
         i === 0
           ? {
@@ -437,7 +429,7 @@ function buildOption(): echarts.EChartsOption {
         })
       })
     }
-    // 外档边界：只留 2 条（长虚线 1.3px），右端 endLabel 直接印档位；
+    // 外档边界：只留 2 条（长虚线 1.3px），档位由图例标注，右端不印标签；
     // 内档（40/60）已并入带区，不再画线（requirement D3：砍线授权）。
     for (const e of spec.outer) {
       const raw = (first as any)[e.key] as (number | null)[] | undefined
@@ -764,9 +756,11 @@ watch(
 <template>
   <div class="chart-wrap">
     <!-- 标题条在 chart-body 之外：loading 遮罩（.veil）只盖图，不盖标题 -->
-    <header v-if="title" class="chart-head" :class="{ primary: tone === 'primary' }">
+    <header v-if="title || headNow" class="chart-head" :class="{ primary: tone === 'primary' }">
       <span class="ttl">{{ title }}</span>
       <span v-if="caption" class="cap">{{ caption }}</span>
+      <span class="spacer"></span>
+      <span v-if="headNow" class="now num">{{ headNow }}</span>
     </header>
     <div class="chart-body">
       <div ref="el" class="chart"></div>
@@ -846,6 +840,16 @@ watch(
 .veil.err {
   color: var(--rich);
   font-size: 13px;
+}
+
+.chart-head .spacer {
+  flex: 1 1 auto;
+}
+
+.chart-head .now {
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
 }
 
 .chart-note {
