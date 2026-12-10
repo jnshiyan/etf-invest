@@ -56,6 +56,13 @@ let observer: ResizeObserver | null = null
 // 语义色（便宜/贵）刻意不参与画线，避免"这条线是绿色所以便宜"的误读。
 // 对底比值由 style.css 算好（画布 #000）：主线 11.9:1、蓝 11.4:1、紫 9.6:1、
 // 刻度 8.3:1、中位数 21:1 —— 没有“为了好看把线调暗”这回事。
+/** 分位边界线的颜色：低分位=绿（便宜）、高分位=红（贵）。中间档（40/60）用中性灰。 */
+function edgeColorOf(key: string): string {
+  if (key === 'p20' || key === 'p10' || key === 'p30') return token('--cheap', '#00d95f')
+  if (key === 'p80' || key === 'p90' || key === 'p70') return token('--rich', '#ff4136')
+  return EDGE_COLOR
+}
+
 function token(name: string, fallback: string): string {
   if (typeof window === 'undefined') return fallback
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -67,7 +74,6 @@ let SECONDARY_COLORS = [token('--chart-2', '#6cc4ff'), token('--chart-3', '#d2a2
 let EDGE_COLOR = token('--chart-guide', '#9aa4ae')
 let MEDIAN_COLOR = token('--chart-median', '#ffffff')
 let PRICE_COLOR = token('--price', '#d8dee5')
-let ZONE_BAND = token('--chart-band', 'rgba(120, 150, 185, 0.26)')
 
 // 图表 chrome（轴、网格、滑块）同样取 token，别再各处手写灰蓝
 let AXIS_LINE = token('--line-strong', '#4d545d')
@@ -84,7 +90,6 @@ function refreshPalette() {
   AXIS_LINE = token('--line-strong', '#4d545d')
   AXIS_LABEL = token('--text-2', '#d2d8de')
   AXIS_LABEL_DIM = token('--text-3', '#a8b0b8')
-  ZONE_BAND = token('--chart-band', 'rgba(120, 150, 185, 0.26)')
 }
 
 /** tooltip / 十字线 / 说明文字也走 token，否则亮色主题下仍是暗色底。 */
@@ -347,22 +352,9 @@ function buildOption(): echarts.EChartsOption {
         symbol: 'triangle',
         symbolSize: 7,
         silent: true,
-        itemStyle: { color: '#d0614f' },
+        itemStyle: { color: token('--rich', '#ff4136') },
         label: { show: false },
         data: priceSeries.jumps.map((j) => ({ coord: [j.index, props.price[j.index]] })),
-      },
-      areaStyle: {
-        color: {
-          type: 'linear',
-          x: 0,
-          y: 0,
-          x2: 0,
-          y2: 1,
-          colorStops: [
-            { offset: 0, color: 'rgba(110,135,160,0.16)' },
-            { offset: 1, color: 'rgba(110,135,160,0)' },
-          ],
-        },
       },
       markLine: cursorMark(),
     },
@@ -370,7 +362,7 @@ function buildOption(): echarts.EChartsOption {
 
   props.indicators.forEach((ind, i) => {
     const color = i === 0 ? PRIMARY_COLOR : SECONDARY_COLORS[(i - 1) % SECONDARY_COLORS.length]
-    const width = i === 0 ? 3.2 : 2.2
+    const width = i === 0 ? 1.8 : 1.2
     const name = props.labels[ind.expression] || ind.expression
     const last = lastValid(ind.values)
     series.push({
@@ -395,75 +387,11 @@ function buildOption(): echarts.EChartsOption {
       emphasis: { focus: 'series', lineStyle: { width: width + 0.8 } },
       blur: { lineStyle: { opacity: 0.2 }, areaStyle: { opacity: 0.03 } },
       // 右端不再印常驻标签：会顶到右侧坐标刻度。当前值 + 档位放标题条右侧（headNow）。
-      areaStyle:
-        i === 0
-          ? {
-              color: {
-                type: 'linear',
-                x: 0,
-                y: 0,
-                x2: 0,
-                y2: 1,
-                colorStops: [
-                  { offset: 0, color: 'rgba(255,196,107,0.10)' },
-                  { offset: 1, color: 'rgba(255,196,107,0)' },
-                ],
-              },
-            }
-          : undefined,
       markLine: i === 0 ? cursorMark() : undefined,
     })
   })
 
   if (indSeriesCount && spec) {
-    // 带区：20–40–60–80 之间的"水位标尺"。stack 面积差值逐点计算，
-    // p≤20 / p>80 两个外区不填充——"越出标尺"本身就是要一眼看出的信号。
-    // silent + 不进图例 + tooltip 过滤：它是背景标尺，不是一条可点的线。
-    const base = (first as any)[spec.bands[0].lower] as (number | null)[] | undefined
-    if (base) {
-      series.push({
-        name: '__zone_base',
-        type: 'line',
-        xAxisIndex: 1,
-        yAxisIndex: 1,
-        stack: 'zone',
-        data: maskEdges(base, first.values),
-        showSymbol: false,
-        connectNulls: false,
-        z: 1,
-        tooltip: { show: false },
-        lineStyle: { opacity: 0 },
-        areaStyle: { opacity: 0 },
-        silent: true,
-        emphasis: { disabled: true },
-      })
-      spec.bands.forEach((band, bi) => {
-        const up = (first as any)[band.upper] as (number | null)[]
-        const low = (first as any)[band.lower] as (number | null)[]
-        if (!up || !low) return
-        const diff = up.map((v, i) => {
-          const l = low[i]
-          if (v === null || v === undefined || l === null || l === undefined) return null
-          return Number(v) - Number(l)
-        })
-        series.push({
-          name: `__zone_band_${bi}`,
-          type: 'line',
-          xAxisIndex: 1,
-          yAxisIndex: 1,
-          stack: 'zone',
-          data: maskEdges(diff, first.values),
-          showSymbol: false,
-          connectNulls: false,
-          z: 1,
-          tooltip: { show: false },
-          lineStyle: { opacity: 0 },
-          areaStyle: { color: ZONE_BAND, opacity: band.alpha },
-          silent: true,
-          emphasis: { disabled: true },
-        })
-      })
-    }
     // 外档边界：只留 2 条（长虚线 1.3px），档位由图例标注，右端不印标签；
     // 内档（40/60）已并入带区，不再画线（requirement D3：砍线授权）。
     for (const e of spec.outer) {
@@ -478,8 +406,8 @@ function buildOption(): echarts.EChartsOption {
         showSymbol: false,
         connectNulls: false,
         z: 2,
-        lineStyle: { width: 1.3, color: EDGE_COLOR, type: [7, 5] },
-        itemStyle: { color: EDGE_COLOR },
+        lineStyle: { width: 1.4, color: edgeColorOf(e.key), type: [6, 4] },
+        itemStyle: { color: edgeColorOf(e.key) },
         // 右端不印标签：档位已经在图例和右轴刻度里，再印就会和刻度叠在一起
         labelLayout: { hideOverlap: true },
         emphasis: { focus: 'series', lineStyle: { width: 2.1 } },
@@ -497,7 +425,7 @@ function buildOption(): echarts.EChartsOption {
         showSymbol: false,
         connectNulls: false,
         z: 2,
-        lineStyle: { width: 1.1, color: MEDIAN_COLOR, type: [1, 4] },
+        lineStyle: { width: 1.1, color: MEDIAN_COLOR, type: [2, 4] },
         itemStyle: { color: MEDIAN_COLOR },
         labelLayout: { hideOverlap: true },
         emphasis: { focus: 'series', lineStyle: { width: 1.9 } },
