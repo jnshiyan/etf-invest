@@ -56,10 +56,11 @@ let observer: ResizeObserver | null = null
 // 语义色（便宜/贵）刻意不参与画线，避免"这条线是绿色所以便宜"的误读。
 // 对底比值由 style.css 算好（画布 #000）：主线 11.9:1、蓝 11.4:1、紫 9.6:1、
 // 刻度 8.3:1、中位数 21:1 —— 没有“为了好看把线调暗”这回事。
-/** 分位边界线的颜色：低分位=绿（便宜）、高分位=红（贵）。中间档（40/60）用中性灰。 */
+/** 分位边界线：20% 纯绿（便宜线）、80% 纯黄（贵线）。
+    贵线不能用红——红线是主线，两条红在同一张图里分不清。 */
 function edgeColorOf(key: string): string {
-  if (key === 'p20' || key === 'p10' || key === 'p30') return token('--cheap', '#00d95f')
-  if (key === 'p80' || key === 'p90' || key === 'p70') return token('--rich', '#ff4136')
+  if (key === 'p20' || key === 'p10' || key === 'p30') return token('--cheap', '#00ff00')
+  if (key === 'p80' || key === 'p90' || key === 'p70') return token('--warn', '#ffe000')
   return EDGE_COLOR
 }
 
@@ -68,16 +69,16 @@ function token(name: string, fallback: string): string {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
   return v || fallback
 }
-let PRIMARY_COLOR = token('--chart-main', '#ffb52e')
-let PRIMARY_GLOW = 'rgba(255, 65, 54, 0.32)'
+let PRIMARY_COLOR = token('--chart-main', '#ff0000')
+let PRIMARY_GLOW = 'rgba(255, 0, 0, 0.35)'
 let SECONDARY_COLORS = [
-  token('--chart-2', '#2f9bff'),
-  token('--chart-3', '#bf5af2'),
-  token('--chart-4', '#ff9f0a'),
+  token('--chart-2', '#1e90ff'),
+  token('--chart-3', '#b026ff'),
+  token('--chart-4', '#00e0ff'),
 ]
-let EDGE_COLOR = token('--chart-guide', '#9aa4ae')
-let MEDIAN_COLOR = token('--chart-median', '#ffffff')
-let PRICE_COLOR = token('--price', '#d8dee5')
+let EDGE_COLOR = token('--chart-guide', '#7a7a7a')
+let MEDIAN_COLOR = token('--chart-median', '#7a7a7a')
+let PRICE_COLOR = token('--price', '#ffffff')
 
 // 图表 chrome（轴、网格、滑块）同样取 token，别再各处手写灰蓝
 let AXIS_LINE = token('--line-strong', '#4d545d')
@@ -86,15 +87,15 @@ let AXIS_LABEL_DIM = token('--text-3', '#a8b0b8')
 
 /** 主题切换后重取一遍 token：图表画在 canvas 上，拿不到 CSS 的自动继承。 */
 function refreshPalette() {
-  PRIMARY_COLOR = token('--chart-main', '#ffb52e')
+  PRIMARY_COLOR = token('--chart-main', '#ff0000')
   SECONDARY_COLORS = [
-    token('--chart-2', '#2f9bff'),
-    token('--chart-3', '#bf5af2'),
-    token('--chart-4', '#ff9f0a'),
+    token('--chart-2', '#1e90ff'),
+    token('--chart-3', '#b026ff'),
+    token('--chart-4', '#00e0ff'),
   ]
-  EDGE_COLOR = token('--chart-guide', '#9aa4ae')
-  MEDIAN_COLOR = token('--chart-median', '#ffffff')
-  PRICE_COLOR = token('--price', '#d8dee5')
+  EDGE_COLOR = token('--chart-guide', '#7a7a7a')
+  MEDIAN_COLOR = token('--chart-median', '#7a7a7a')
+  PRICE_COLOR = token('--price', '#ffffff')
   AXIS_LINE = token('--line-strong', '#4d545d')
   AXIS_LABEL = token('--text-2', '#d2d8de')
   AXIS_LABEL_DIM = token('--text-3', '#a8b0b8')
@@ -392,7 +393,7 @@ function buildOption(): echarts.EChartsOption {
         width,
         color,
         type: 'solid',
-        shadowBlur: i === 0 ? 8 : 0,
+        shadowBlur: 0,
         shadowColor: i === 0 ? PRIMARY_GLOW : 'transparent',
       },
       itemStyle: { color },
@@ -635,14 +636,14 @@ function buildOption(): echarts.EChartsOption {
         borderColor: 'transparent',
         backgroundColor: 'transparent',
         // 选中窗口用强调色低透明度铺底，手柄做实心块：一眼看出"现在看的是哪一段、还能往哪拖"
-        fillerColor: CHROME.accentDim,
+        fillerColor: token('--line-strong', '#4d545d'),
         handleIcon: 'path://M0 0 h6 v23 h-6 z',
         handleSize: '100%',
-        handleStyle: { color: CHROME.accentStrong, borderWidth: 0 },
-        moveHandleStyle: { color: CHROME.accentDim },
+        handleStyle: { color: token('--text-2', '#d2d8de'), borderWidth: 0 },
+        moveHandleStyle: { color: token('--line', '#3a3f46') },
         moveHandleSize: 4,
-        dataBackground: { lineStyle: { color: token('--line', '#3a3f46'), width: 1 }, areaStyle: { color: 'rgba(32, 41, 52, 0.9)' } },
-        selectedDataBackground: { lineStyle: { color: AXIS_LABEL_DIM, width: 1 }, areaStyle: { color: 'rgba(47, 59, 74, 0.9)' } },
+        dataBackground: { lineStyle: { color: token('--line-strong', '#4d545d'), width: 1 }, areaStyle: { color: token('--line', '#3a3f46') } },
+        selectedDataBackground: { lineStyle: { color: AXIS_LABEL_DIM, width: 1 }, areaStyle: { color: token('--line-strong', '#4d545d') } },
         textStyle: { color: AXIS_LABEL_DIM, fontSize: 11 },
       },
     ],

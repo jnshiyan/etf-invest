@@ -36,24 +36,24 @@
   --accent-dim: rgba(255, 181, 46, 0.16);
   --accent-line: rgba(255, 181, 46, 0.55);
 
-  /* ── 语义：绿=便宜 / 红=贵。就是看盘软件的纯绿纯红，不做"设计感"改色 ──── */
-  --cheap: #00d95f;      /* 11.1:1 */
-  --cheap-dim: rgba(0, 217, 95, 0.16);
-  --rich: #ff4136;       /* 6.1:1 */
-  --rich-dim: rgba(255, 65, 54, 0.16);
-  --warn: #ffd447;
+  /* ── 语义：纯绿 = 便宜，纯红 = 贵。就是最纯的原色，不调不混 ──────────── */
+  --cheap: #00ff00;      /* 15.3:1 */
+  --cheap-dim: rgba(0, 255, 0, 0.14);
+  --rich: #ff0000;       /* 5.3:1 */
+  --rich-dim: rgba(255, 0, 0, 0.14);
+  --warn: #ffe000;   /* 黄：贵线(80% 分位) */
   --info: #6cc4ff;
 
-  /* ── 图表：主线白、价格线浅灰、中位数灰、分位边界线直接借红绿语义色 ────
-     之前主线用琥珀、次要线用蓝紫，颜色一多就没有重点；现在只有三种语言：
-     白（当前值）、灰（参照）、红绿（便宜/贵）。 */
-  --chart-main: #ff4136;  /* 主线=红，看盘软件的常识 */
-  --chart-2: #2f9bff;     /* 次要指标（PB / PS / DIV）各给一个明确的色，别用黑灰 */
-  --chart-3: #bf5af2;
-  --chart-4: #ff9f0a;
-  --chart-guide: #9aa4ae; /* 8.3:1 */
-  --chart-median: #9aa4ae;
-  --price: #b9c2cc;       /* 11.7:1 */
+  /* ── 图表：一共 5 个纯色，一个颜色只许有一个意思 ────────────────────
+     红=当前指标（主线）· 绿=便宜线(20%) · 黄=贵线(80%) ·
+     白=收盘点位 · 灰=中位数；PB/PS/DIV 用蓝/紫/青，其余一律不新增颜色。 */
+  --chart-main: #ff0000;  /* 红：主线 */
+  --chart-2: #1e90ff;     /* 蓝：次要指标 PB */
+  --chart-3: #b026ff;     /* 紫：次要指标 PS */
+  --chart-4: #00e0ff;     /* 青：次要指标 DIV */
+  --chart-guide: #7a7a7a; /* 灰：中位数 / 中性参照 */
+  --chart-median: #7a7a7a;
+  --price: #ffffff;       /* 白：收盘点位 */
 
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -79,20 +79,20 @@
   --accent-dim: rgba(138, 74, 5, 0.10);
   --accent-line: rgba(138, 74, 5, 0.40);
 
-  --cheap: #0a7a35;      /* 纯绿压暗，白底上够清楚 */
-  --cheap-dim: rgba(10, 122, 53, 0.12);
-  --rich: #d11507;       /* 纯红压暗 */
-  --rich-dim: rgba(209, 21, 7, 0.12);
-  --warn: #7a5200;
+  --cheap: #007a00;
+  --cheap-dim: rgba(0, 122, 0, 0.12);
+  --rich: #cc0000;
+  --rich-dim: rgba(204, 0, 0, 0.12);
+  --warn: #8a6a00;
   --info: #0b5aa8;
 
-  --chart-main: #d11507;
-  --chart-2: #0b5aa8;
-  --chart-3: #6b21a8;
-  --chart-4: #a34e00;
-  --chart-guide: #4a4a4a;
-  --chart-median: #4a4a4a;
-  --price: #333333;
+  --chart-main: #cc0000;
+  --chart-2: #0055cc;
+  --chart-3: #7a00cc;
+  --chart-4: #00707a;
+  --chart-guide: #7a7a7a;
+  --chart-median: #7a7a7a;
+  --price: #000000;
 }
 
 * {
