@@ -83,7 +83,7 @@
   --cheap-dim: rgba(0, 122, 0, 0.12);
   --rich: #cc0000;
   --rich-dim: rgba(204, 0, 0, 0.12);
-  --warn: #8a6a00;
+  --warn: #c25e00;   /* 亮色下纯黄在白底看不清，压成橙黄 */
   --info: #0b5aa8;
 
   --chart-main: #cc0000;
