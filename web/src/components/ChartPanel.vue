@@ -453,14 +453,8 @@ function buildOption(): echarts.EChartsOption {
         z: 2,
         lineStyle: { width: 1.3, color: EDGE_COLOR, type: [7, 5] },
         itemStyle: { color: EDGE_COLOR },
-        endLabel: {
-          show: true,
-          formatter: () => e.label,
-          color: EDGE_COLOR,
-          fontSize: 10,
-          precision: 8,
-        },
-        labelLayout: { moveOverlap: 'shiftY', hideOverlap: false },
+        // 右端不印标签：档位已经在图例和右轴刻度里，再印就会和刻度叠在一起
+        labelLayout: { hideOverlap: true },
         emphasis: { focus: 'series', lineStyle: { width: 2.1 } },
         blur: { lineStyle: { opacity: 0.2 } },
       })
@@ -478,14 +472,7 @@ function buildOption(): echarts.EChartsOption {
         z: 2,
         lineStyle: { width: 1.1, color: MEDIAN_COLOR, type: [1, 4] },
         itemStyle: { color: MEDIAN_COLOR },
-        endLabel: {
-          show: true,
-          formatter: () => '50%',
-          color: MEDIAN_COLOR,
-          fontSize: 10,
-          precision: 8,
-        },
-        labelLayout: { moveOverlap: 'shiftY', hideOverlap: false },
+        labelLayout: { hideOverlap: true },
         emphasis: { focus: 'series', lineStyle: { width: 1.9 } },
         blur: { lineStyle: { opacity: 0.2 } },
       })

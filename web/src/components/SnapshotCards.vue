@@ -88,8 +88,8 @@ function zoneText(pct?: number): string {
         <span class="zone">{{ zoneText(view.pctWindow) }}</span>
       </div>
       <div v-if="view" class="track" :class="zoneClass(view.pctWindow)">
-        <div class="fill" :style="{ width: `${(view.pctWindow ?? 0) * 100}%` }"></div>
         <i v-for="t in [20, 40, 60, 80]" :key="t" class="tick" :style="{ left: `${t}%` }"></i>
+        <b v-if="view.pctWindow !== undefined" class="marker" :style="{ left: `${(view.pctWindow ?? 0) * 100}%` }"></b>
       </div>
       <div v-if="view" class="tiny muted-2">
         {{ view.errorW || `样本 ${view.days} 日 · 自 ${view.windowStart}` }}
@@ -104,8 +104,8 @@ function zoneText(pct?: number): string {
         <span class="zone">{{ zoneText(view.pctAll) }}</span>
       </div>
       <div v-if="view" class="track" :class="zoneClass(view.pctAll)">
-        <div class="fill" :style="{ width: `${(view.pctAll ?? 0) * 100}%` }"></div>
         <i v-for="t in [20, 40, 60, 80]" :key="t" class="tick" :style="{ left: `${t}%` }"></i>
+        <b v-if="view.pctAll !== undefined" class="marker" :style="{ left: `${(view.pctAll ?? 0) * 100}%` }"></b>
       </div>
       <div v-if="view" class="tiny muted-2">
         {{ view.errorA || (view.allStart ? `样本 ${view.allDays} 日 · 自 ${view.allStart}` : '全历史样本') }}
@@ -179,37 +179,39 @@ function zoneText(pct?: number): string {
 
 .track {
   position: relative;
-  height: 4px;
-  border-radius: 2px;
+  height: 6px;
+  border-radius: 3px;
+  /* 一档到底的语义尺：左便宜（蓝绿）→ 中中性 → 右贵（暖红），不做彩虹分段 */
   background: linear-gradient(
     90deg,
-    rgba(47, 160, 106, 0.5) 0%,
-    rgba(47, 160, 106, 0.5) 20%,
-    rgba(156, 182, 63, 0.5) 20%,
-    rgba(156, 182, 63, 0.5) 40%,
-    rgba(125, 143, 150, 0.45) 40%,
-    rgba(125, 143, 150, 0.45) 60%,
-    rgba(232, 176, 75, 0.5) 60%,
-    rgba(232, 176, 75, 0.5) 80%,
-    rgba(204, 90, 74, 0.5) 80%
+    var(--cheap) 0%,
+    color-mix(in srgb, var(--cheap) 55%, var(--line-strong)) 22%,
+    var(--line-strong) 50%,
+    color-mix(in srgb, var(--rich) 55%, var(--line-strong)) 78%,
+    var(--rich) 100%
   );
-  margin: 2px 0 1px;
-}
-
-.track .fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 2px;
-  background: var(--chart-median);
-  opacity: 0;
+  opacity: 0.75;
+  margin: 4px 0 2px;
 }
 
 .track .tick {
   position: absolute;
-  top: -2px;
+  top: 0;
+  bottom: 0;
   width: 1px;
-  height: 8px;
-  background: rgba(11, 15, 20, 0.75);
+  background: rgba(8, 11, 15, 0.55);
+}
+
+/* 当前位指针：色带是"尺"，这条白线是"你在哪"，没有它就是装饰 */
+.track .marker {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--bg-panel);
 }
 
 .warn {

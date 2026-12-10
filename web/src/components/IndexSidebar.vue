@@ -119,8 +119,8 @@ watch(
           </div>
         </div>
         <div class="row-num num">
-          {{ fmt(item.last_close) }}
-          <div class="tiny muted">PE {{ fmt(item.last_pe) }}</div>
+          {{ fmt(item.last_pe) }}
+          <div class="row-sub tiny">PE · 收盘 {{ fmt(item.last_close) }}</div>
         </div>
       </button>
       <div v-if="!filtered.length" class="empty tiny muted">没有匹配的指数</div>
@@ -255,8 +255,13 @@ watch(
 
 .row-num {
   text-align: right;
-  font-size: 13px;
-  color: var(--muted);
+  font-size: 13.5px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.row-sub {
+  color: var(--text-3);
+  margin-top: 1px;
 }
 
 .star {
