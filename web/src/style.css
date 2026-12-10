@@ -2,9 +2,9 @@
   /* ── 类型刻度：只有 5 档，任何新文字都从这 5 档里挑，别临时写 font-size ────── */
   --fs-hero: 30px;    /* 单页最大数字：指数点位 / 当前值 */
   --fs-title: 20px;   /* 区块标题、指数名称 */
-  --fs-body: 13px;    /* 正文、列表主行 */
-  --fs-small: 12px;   /* 次要说明、卡片副行 */
-  --fs-micro: 11px;   /* 单位、脚注（只用于 >=4.5:1 的颜色） */
+  --fs-body: 14px;    /* 正文、列表主行 */
+  --fs-small: 12.5px;/* 次要说明、卡片副行 */
+  --fs-micro: 11.5px; /* 单位、脚注 */
 
   /* ── 间距与圆角：4 的倍数，一屏对齐不靠手感 ──────────────────────────── */
   --sp-1: 4px;
@@ -14,42 +14,44 @@
   --r-sm: 6px;
   --r-md: 10px;
 
-  /* ── 中性梯（暗）：单一色相 214°，只靠亮度分级 ────────────────────── */
-  --bg: #080b0f;
-  --bg-panel: #0e1218;
-  --bg-raised: #141a22;
-  --line: #202934;
-  --line-soft: #1a222c;
-  --line-strong: #2f3b4a;
-  --text: #dae0e7;      /* 14.8:1 */
-  --text-2: #a0acba;    /* 8.6:1 */
-  --text-3: #7b8ca0;    /* 5.7:1 —— 11px 文字的下限 */
+  /* ── 中性梯（暗）：底就是黑（#000），字就是白（#fff）─────────────────
+     之前用近黑底 + 蓝灰字 + 几乎看不见的分隔线，整屏像隔着一层雾。
+     数据工具的显示层级靠字号/字重/颜色，不靠把字调灰。 */
+  --bg: #000000;
+  --bg-panel: #0c0d0f;   /* 只比黑亮一档，用来分区，不是"浅色" */
+  --bg-raised: #17191c;
+  --line: #3a3f46;       /* 1.98:1 —— 分隔线要看得见 */
+  --line-soft: #262a30;
+  --line-strong: #4d545d;/* 2.74:1 —— 外框、轴、控件边界 */
+  --text: #ffffff;       /* 21.0:1 */
+  --text-2: #d2d8de;     /* 14.6:1 */
+  --text-3: #a8b0b8;     /* 9.6:1 —— 最小字也够清楚 */
 
   --muted: var(--text-2);
   --muted-2: var(--text-3);
 
-  /* ── 强调：琥珀，只指"需要你注意这里" ─────────────────────────────── */
-  --accent: #e8b169;
-  --accent-strong: #f4cb8d;
-  --accent-dim: rgba(232, 177, 105, 0.14);
-  --accent-line: rgba(232, 177, 105, 0.45);
+  /* ── 强调：琥珀，满饱和度 ─────────────────────────────────────── */
+  --accent: #ffb52e;     /* 11.9:1 */
+  --accent-strong: #ffc862;
+  --accent-dim: rgba(255, 181, 46, 0.16);
+  --accent-line: rgba(255, 181, 46, 0.55);
 
-  /* ── 语义：便宜（蓝绿）/ 贵（暖红），色盲可分、灰度有亮度差 ────────── */
-  --cheap: #3fd0b0;
-  --cheap-dim: rgba(63, 208, 176, 0.14);
-  --rich: #f2775c;
-  --rich-dim: rgba(242, 119, 92, 0.14);
-  --warn: #f0c05a;
-  --info: #6ab7ff;
+  /* ── 语义：便宜（蓝绿）/ 贵（暖红），亮度差 1.7 倍，色盲也能分 ──────── */
+  --cheap: #2fe6b4;      /* 13.1:1 */
+  --cheap-dim: rgba(47, 230, 180, 0.16);
+  --rich: #ff7052;       /* 7.7:1 */
+  --rich-dim: rgba(255, 112, 82, 0.16);
+  --warn: #ffd447;
+  --info: #6cc4ff;
 
-  /* ── 图表：与语义色刻意错开 ──────────────────────────────────────── */
+  /* ── 图表：与语义色刻意错开 ──────────────────────────────────── */
   --chart-main: var(--accent);
   --chart-2: var(--info);
-  --chart-3: #c792ea;
-  --chart-guide: #7b8ca0;
-  --chart-median: #dbe4ee;
-  --chart-band: rgba(92, 120, 153, 0.30);
-  --price: #9fb0c0;
+  --chart-3: #d2a2ff;
+  --chart-guide: #9aa4ae; /* 8.3:1 */
+  --chart-median: #ffffff;
+  --chart-band: rgba(120, 150, 185, 0.26);
+  --price: #d8dee5;       /* 15.5:1 */
 
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -60,35 +62,35 @@
    正文 16.4:1 / 次要 6.4:1 / 最弱 4.7:1 / 强调 4.7:1 / 便宜 5.3:1 / 贵 5.3:1。
    琥珀在暗底靠"亮"，在白底必须靠"深"，所以 accent 换成一档赭石色。 */
 :root[data-theme="light"] {
-  --bg: #fafbfc;
+  --bg: #ffffff;
   --bg-panel: #ffffff;
-  --bg-raised: #f1f3f6;
-  --line: #e4e8ed;
-  --line-soft: #eef1f4;
-  --line-strong: #ccd4dd;
-  --text: #1b2027;
-  --text-2: #556070;
-  --text-3: #66707d;
+  --bg-raised: #f2f3f4;
+  --line: #c3c9d1;       /* 1.67:1 —— 白底上必须画得出来 */
+  --line-soft: #dfe3e8;
+  --line-strong: #9aa1aa;
+  --text: #000000;       /* 21.0:1 */
+  --text-2: #222222;     /* 15.9:1 */
+  --text-3: #4a4a4a;     /* 8.9:1 */
 
-  --accent: #a8641a;
-  --accent-strong: #8b5312;
-  --accent-dim: rgba(168, 100, 26, 0.10);
-  --accent-line: rgba(168, 100, 26, 0.35);
+  --accent: #8a4a05;     /* 6.9:1 */
+  --accent-strong: #6d3903;
+  --accent-dim: rgba(138, 74, 5, 0.10);
+  --accent-line: rgba(138, 74, 5, 0.40);
 
-  --cheap: #0d7a63;
-  --cheap-dim: rgba(13, 122, 99, 0.12);
-  --rich: #bf3f2a;
-  --rich-dim: rgba(191, 63, 42, 0.12);
-  --warn: #96640a;
-  --info: #1f68ad;
+  --cheap: #0a6b52;
+  --cheap-dim: rgba(10, 107, 82, 0.12);
+  --rich: #b32d1a;
+  --rich-dim: rgba(179, 45, 26, 0.12);
+  --warn: #7a5200;
+  --info: #0b5aa8;
 
   --chart-main: var(--accent);
   --chart-2: var(--info);
-  --chart-3: #7a4fbd;
-  --chart-guide: #6b7684;
-  --chart-median: #46525f;
-  --chart-band: rgba(92, 120, 153, 0.13); /* 白底上同一条带区要淡一档，否则像一层脏污 */
-  --price: #6b7684;
+  --chart-3: #5b2fa0;
+  --chart-guide: #4a4a4a;
+  --chart-median: #000000;
+  --chart-band: rgba(70, 100, 135, 0.10);
+  --price: #333333;
 }
 
 * {
@@ -109,7 +111,6 @@ body {
   font-size: var(--fs-body);
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
-  -webkit-font-smoothing: antialiased;
 }
 
 button,

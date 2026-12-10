@@ -266,7 +266,7 @@ watch(
 }
 
 .dot {
-  opacity: 0.5;
+  color: var(--muted-2);
 }
 
 .row-num {

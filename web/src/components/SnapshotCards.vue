@@ -165,7 +165,6 @@ function zoneText(pct?: number): string {
   padding: 1px 5px;
   border-radius: 3px;
   border: 1px solid currentColor;
-  opacity: 0.9;
 }
 
 .mid.z1,
@@ -204,7 +203,6 @@ function zoneText(pct?: number): string {
     color-mix(in srgb, var(--rich) 55%, var(--line-strong)) 78%,
     var(--rich) 100%
   );
-  opacity: 0.8;
 }
 
 .track .tick {

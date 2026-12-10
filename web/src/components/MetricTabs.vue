@@ -88,8 +88,7 @@ const state = computed(() => {
 }
 
 .tab .short {
-  color: inherit;
-  opacity: 0.7;
+  color: var(--muted-2);
   margin-left: 1px;
 }
 
