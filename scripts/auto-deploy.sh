@@ -26,7 +26,7 @@ mkdir -p "$STATE_DIR"
 touch "$LOG"
 
 if [ "${1:-}" = "--status" ]; then
-  say "远端 $BRANCH=$(git -C "$APP_DIR" ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
+  say "远端 $BRANCH=$(cd "$APP_DIR" && git ls-remote origin "refs/heads/$BRANCH" | cut -f1)"
   say "已部署=$(cat "$STATE" 2>/dev/null || echo 未知)  上次失败=$(cat "$FAILED" 2>/dev/null || echo 无)"
   exit 0
 fi
@@ -37,7 +37,8 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
-remote="$(git -C "$APP_DIR" ls-remote origin "refs/heads/$BRANCH" 2>/dev/null | cut -f1)"
+# 156 上的 git 只有 1.8.3，不支持 git -C，统一 cd 进目录
+remote="$(cd "$APP_DIR" && git ls-remote origin "refs/heads/$BRANCH" 2>/dev/null | cut -f1)"
 if [ -z "$remote" ]; then
   exit 0   # 网络抖动，下次再说
 fi
