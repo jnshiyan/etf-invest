@@ -195,3 +195,20 @@ docker compose logs -f web
 
 DuckDB 落在命名卷 `etf-data` 上，端口用 `ETFINVEST_PUBLISH` 改（默认 8848）。
 备份就是备份那个卷：`docker run --rm -v etf-data:/data -v $PWD:/out alpine tar czf /out/etf-data.tgz -C /data .`
+
+## 自动上线（156 测试环境）
+
+`main` 是上线分支：只要 `main` 上有新提交，156 上的 `/etc/cron.d/etf-auto-deploy` 会在一分钟内
+调用 `scripts/auto-deploy.sh` 重建镜像并重启容器（端口 18848）。
+
+```bash
+./scripts/auto-deploy.sh --status    # 看远端 main / 已部署提交 / 上次失败
+./scripts/auto-deploy.sh --force     # 忽略状态，强制重新部署当前 origin/main
+tail -f .auto-deploy/deploy.log      # 部署日志（失败会自动回滚到上一个可用提交）
+```
+
+安装/更新定时任务（在 156 上，只需一次）：
+
+```bash
+cp deploy/etf-auto-deploy.cron /etc/cron.d/etf-auto-deploy && chmod 644 /etc/cron.d/etf-auto-deploy
+```

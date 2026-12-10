@@ -1,0 +1,6 @@
+# /etc/cron.d/etf-auto-deploy
+# 每分钟检查 origin/main，有新提交就重建并上线 156 的测试环境（18848）。
+# 日志与状态：/opt/etf-invest/.auto-deploy/
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+* * * * * root APP_DIR=/opt/etf-invest BRANCH=main /bin/bash /opt/etf-invest/scripts/auto-deploy.sh >/dev/null 2>&1
