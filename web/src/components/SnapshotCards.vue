@@ -89,6 +89,7 @@ function zoneText(pct?: number): string {
         <span class="zone">{{ zoneText(view.pctWindow) }}</span>
       </div>
       <div v-if="view" class="track" :class="zoneClass(view.pctWindow)">
+        <i class="fill" :style="{ width: `${(view.pctWindow ?? 0) * 100}%` }"></i>
         <i v-for="t in [20, 40, 60, 80]" :key="t" class="tick" :style="{ left: `${t}%` }"></i>
         <b v-if="view.pctWindow !== undefined" class="marker" :style="{ left: `${(view.pctWindow ?? 0) * 100}%` }"></b>
       </div>
@@ -103,6 +104,7 @@ function zoneText(pct?: number): string {
         <span class="zone">{{ zoneText(view.pctAll) }}</span>
       </div>
       <div v-if="view" class="track" :class="zoneClass(view.pctAll)">
+        <i class="fill" :style="{ width: `${(view.pctAll ?? 0) * 100}%` }"></i>
         <i v-for="t in [20, 40, 60, 80]" :key="t" class="tick" :style="{ left: `${t}%` }"></i>
         <b v-if="view.pctAll !== undefined" class="marker" :style="{ left: `${(view.pctAll ?? 0) * 100}%` }"></b>
       </div>
@@ -189,31 +191,47 @@ function zoneText(pct?: number): string {
   text-overflow: ellipsis;
 }
 
-/* 语义尺：左便宜（蓝绿）→ 中中性 → 右贵（暖红），不做彩虹分段 */
+/* 百分位刻度尺：底槽（看得见的灰线）+ 0→当前位的实心色段 + 当前位指针。
+   之前是一条彩虹渐变：暗底像节庆彩带、白底像一段脏灰砖，两头都不像刻度。
+   现在颜色只用在"填充段"，填充色 = 当前档位色（便宜蓝绿 / 偏贵暖红）。 */
 .track {
   position: relative;
-  height: 5px;
-  border-radius: 3px;
-  margin: 3px 0 1px;
-  background: linear-gradient(
-    90deg,
-    var(--cheap) 0%,
-    color-mix(in srgb, var(--cheap) 55%, var(--line-strong)) 22%,
-    var(--line-strong) 50%,
-    color-mix(in srgb, var(--rich) 55%, var(--line-strong)) 78%,
-    var(--rich) 100%
-  );
+  height: 6px;
+  margin: 4px 0 2px;
+  border-radius: 2px;
+  background: var(--line);
 }
 
-.track .tick {
+.track .fill {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 1px;
-  background: color-mix(in srgb, var(--bg-panel) 65%, transparent);
+  left: 0;
+  border-radius: 2px 1px 1px 2px;
+  background: var(--text-3);
 }
 
-/* 当前位指针：色带是"尺"，这条线是"你在哪"；没有它色带只是装饰 */
+.track.z1 .fill,
+.track.z2 .fill {
+  background: var(--cheap);
+}
+
+.track.z4 .fill,
+.track.z5 .fill {
+  background: var(--rich);
+}
+
+/* 20/40/60/80：短刻度，画在槽上，不遮填充色 */
+.track .tick {
+  position: absolute;
+  top: -1px;
+  height: 8px;
+  width: 1px;
+  background: var(--bg);
+  opacity: 0.55;
+}
+
+/* 当前位指针：色段是"走到哪"，这条线是"精度在哪"，没有它就只是根进度条 */
 .track .marker {
   position: absolute;
   top: -3px;
