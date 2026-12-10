@@ -784,7 +784,7 @@ const coverage = computed(() => {
 
 /* 杠杆 2：首屏亮色结论卡，与 .deep 深色工作台形成层级（灰度下靠明度差可辨） */
 .chart-primary {
-  background: var(--bg-raised);
+  background: var(--bg-panel);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 10px 12px 2px;

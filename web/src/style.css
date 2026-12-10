@@ -66,7 +66,7 @@
 :root[data-theme="light"] {
   --bg: #ffffff;
   --bg-panel: #ffffff;
-  --bg-raised: #f2f3f4;
+  --bg-raised: #f1f2f3;
   --line: #c3c9d1;       /* 1.67:1 —— 白底上必须画得出来 */
   --line-soft: #dfe3e8;
   --line-strong: #9aa1aa;

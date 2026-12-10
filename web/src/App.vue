@@ -9,7 +9,7 @@ const catalog = ref<Catalog | null>(null)
 const selected = ref<string | null>(null)
 const error = ref('')
 const booting = ref(true)
-const theme = ref<'dark' | 'light'>('dark')
+const theme = ref<'dark' | 'light'>('light')
 
 /** 主题：存 localStorage，切的时候派事件——canvas 里的图表要自己重画。 */
 function applyTheme(next: 'dark' | 'light') {
@@ -23,10 +23,9 @@ function toggleTheme() {
   applyTheme(theme.value === 'dark' ? 'light' : 'dark')
 }
 
+/** 默认亮色。只有用户自己按过开关选了暗色才用暗色，不再跟随系统。 */
 function bootTheme() {
-  const saved = localStorage.getItem('etfinvest:theme')
-  const prefersLight = window.matchMedia?.('(prefers-color-scheme: light)').matches
-  applyTheme(saved === 'light' || (!saved && !!prefersLight) ? 'light' : 'dark')
+  applyTheme(localStorage.getItem('etfinvest:theme') === 'dark' ? 'dark' : 'light')
 }
 
 async function loadIndices() {
