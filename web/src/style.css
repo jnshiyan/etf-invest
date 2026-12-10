@@ -92,7 +92,7 @@
   --chart-4: #00707a;
   --chart-guide: #7a7a7a;
   --chart-median: #7a7a7a;
-  --price: #000000;
+  --price: #555555;   /* 黑留给文字，点位线用中灰 */
 }
 
 * {
