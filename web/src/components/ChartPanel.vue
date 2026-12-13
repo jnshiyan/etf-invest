@@ -679,19 +679,45 @@ function buildOption(): echarts.EChartsOption {
   }
 }
 
+/** 上一次渲染用的日期区间指纹：用来区分「只是光标动了」和「区间本身换了」。
+    区间换了要回到全览；只是光标动（点线、拖动观察时点）必须保住用户框好的缩放。 */
+let lastDateSig = ''
+
+function dateSig(): string {
+  const d = props.dates
+  if (!d.length) return '0'
+  return `${d.length}|${d[0]}|${d[d.length - 1]}`
+}
+
 function apply() {
   if (!chart) return
+  const sig = dateSig()
+  const sameRange = sig === lastDateSig
+  const prevOpt: any = chart.getOption() || {}
   const opt: any = buildOption()
-  // 数据/props 变化会整份重建 option（notMerge）；
-  // 把用户已经点掉的图例状态带回去，否则每次刷新选择都会被重置。
+
+  // 数据/props 变化会整份重建 option（notMerge）；以下两种用户状态要带回去：
+  // 1) 图例被点掉的线
   if (opt.legend) {
-    const prev = (chart.getOption() as any)?.legend?.[0]?.selected
+    const prev = prevOpt?.legend?.[0]?.selected
     if (prev && Object.keys(prev).length) {
       const sel: Record<string, boolean> = {}
       for (const item of opt.legend.data) sel[item.name] = prev[item.name] !== false
       opt.legend.selected = sel
     }
   }
+  // 2) 时间轴缩放窗口（锁定）：不还原的话，点一下线（触发 cursor → 重绘）就跳回初始区间
+  const prevZoom = Array.isArray(prevOpt?.dataZoom) ? prevOpt.dataZoom : []
+  if (sameRange && prevZoom.length && Array.isArray(opt.dataZoom)) {
+    opt.dataZoom = opt.dataZoom.map((z: any, i: number) => {
+      const p = prevZoom[i]
+      if (!p || p.start === undefined || p.end === undefined) return z
+      // 全览状态不必特意还原（start 0 / end 100 与默认一致）
+      if (p.start === 0 && p.end === 100) return z
+      return { ...z, start: p.start, end: p.end }
+    })
+  }
+  lastDateSig = sig
   chart.setOption(opt, true)
 }
 
